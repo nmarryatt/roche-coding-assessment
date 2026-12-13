@@ -15,7 +15,8 @@ withCallingHandlers(
 )
 ds_build$ds_export <- read.csv(ds_build$output_path, na.strings = "")
 
-test_results <- test_dir("question_1_sdtm/tests", reporter = "summary", env = ds_build)
+reporter <- SummaryReporter$new(show_praise = FALSE)
+test_results <- test_dir("question_1_sdtm/tests", reporter = reporter, env = ds_build)
 results <- as.data.frame(test_results)
 
 cat("\nQuestion 1 test results\n")

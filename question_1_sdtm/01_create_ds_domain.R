@@ -3,42 +3,42 @@
 
 suppressPackageStartupMessages(library(dplyr))
 
-# 1. Load the raw disposition records, study terminology and subject references.
+# 1. Read the source data.
 ds_raw <- pharmaverseraw::ds_raw
-study_ct <- sdtm.oak::read_ct_spec("references/study_ct.csv")
 dm <- pharmaversesdtm::dm
 
-# 2. Set the study, domain and subject identifiers.
+# 2. Create OAK keys so mappings stay attached to the correct record.
+ds_source <- ds_raw %>%
+  sdtm.oak::generate_oak_id_vars(pat_var = "PATNUM", raw_src = "ds_raw")
+oak_keys <- sdtm.oak::oak_id_vars()
+
+# 3. Read the study controlled terminology.
+study_ct <- sdtm.oak::read_ct_spec("references/study_ct.csv")
+
+# 4. Start the target with DSTERM, the DS topic variable.
+# The form uses "Other, specify" text in preference to IT.DSTERM.
+ds_source <- ds_source %>%
+  mutate(reported_term = coalesce(OTHERSP, IT.DSTERM))
+
+ds <- sdtm.oak::assign_no_ct(
+  raw_dat = ds_source,
+  raw_var = "reported_term",
+  tgt_var = "DSTERM"
+)
+
+# 5. Map the identifiers, qualifiers and timing variables.
 # In this pilot study, the raw PATNUM matches SITEID-SUBJID in DM.
 subject_ids <- dm %>%
   transmute(STUDYID, PATNUM = paste(SITEID, SUBJID, sep = "-"), USUBJID)
 
-# OAK keys let later mappings attach values to the correct raw record.
-ds <- ds_raw %>%
-  sdtm.oak::generate_oak_id_vars(pat_var = "PATNUM", raw_src = "ds_raw") %>%
-  rename(STUDYID = STUDY) %>%
-  mutate(DOMAIN = "DS") %>%
+source_fields <- ds_source %>%
+  select(all_of(oak_keys), STUDYID = STUDY, PATNUM, IT.DSDECOD, OTHERSP, INSTANCE)
+
+ds <- ds %>%
+  left_join(source_fields, by = oak_keys, relationship = "one-to-one") %>%
   left_join(subject_ids, by = c("STUDYID", "PATNUM"), relationship = "many-to-one") %>%
-  relocate(STUDYID, DOMAIN, USUBJID, PATNUM)
+  mutate(DOMAIN = "DS")
 
-# 3. Number each participant's records from earliest to latest event date.
-# Use the source row order for events recorded on the same date.
-ds <- ds %>%
-  mutate(event_date = as.Date(IT.DSSTDAT, format = "%m-%d-%Y")) %>%
-  sdtm.oak::derive_seq(
-    tgt_var = "DSSEQ",
-    rec_vars = c("STUDYID", "USUBJID", "event_date", "oak_id"),
-    sbj_vars = c("STUDYID", "USUBJID")
-  ) %>%
-  select(-event_date) %>%
-  relocate(DSSEQ, .after = PATNUM)
-
-# 4. Preserve the reported term, using the "Other, specify" text when present.
-ds <- ds %>%
-  mutate(DSTERM = coalesce(OTHERSP, IT.DSTERM)) %>%
-  relocate(DSTERM, .after = DSSEQ)
-
-# 5. Derive the standardised disposition term.
 disposition_terms <- study_ct %>%
   filter(codelist_code == "C66727")
 
@@ -51,6 +51,7 @@ disposition_lookup <- bind_rows(
   mutate(reason_key = toupper(trimws(reason_key))) %>%
   distinct()
 
+# Apply the form's Other-event rule and map randomisation separately from C66727.
 ds <- ds %>%
   mutate(reason_key = toupper(trimws(IT.DSDECOD))) %>%
   left_join(disposition_lookup, by = "reason_key", relationship = "many-to-one") %>%
@@ -59,23 +60,16 @@ ds <- ds %>%
       !is.na(OTHERSP) ~ OTHERSP,
       IT.DSDECOD == "Randomized" ~ "RANDOMIZED",
       TRUE ~ standard_term
-    )
-  ) %>%
-  select(-reason_key, -standard_term) %>%
-  relocate(DSDECOD, .after = DSTERM)
-
-# 6. Classify each event using the first matching form rule.
-ds <- ds %>%
-  mutate(
+    ),
     DSCAT = case_when(
       !is.na(OTHERSP) ~ "OTHER EVENT",
       IT.DSDECOD == "Randomized" ~ "PROTOCOL MILESTONE",
       TRUE ~ "DISPOSITION EVENT"
     )
   ) %>%
-  relocate(DSCAT, .after = DSDECOD)
+  select(-reason_key, -standard_term)
 
-# 7. Match the raw visit label to the study visit number and name.
+# Match the raw visit label to the study visit number and name.
 visit_numbers <- study_ct %>%
   filter(codelist_code == "VISITNUM") %>%
   transmute(visit_key = toupper(trimws(collected_value)), VISITNUM = as.numeric(term_value))
@@ -111,31 +105,26 @@ ds <- ds %>%
     VISITNUM = coalesce(VISITNUM, sv_visitnum),
     VISIT = coalesce(VISIT, sv_visit)
   ) %>%
-  select(-visit_key, -sv_visitnum, -sv_visit) %>%
-  relocate(VISITNUM, VISIT, .after = DSCAT)
+  select(-visit_key, -sv_visitnum, -sv_visit)
 
-# 8. Format the collection date/time and event date as ISO 8601 text.
-# Build the date columns alongside the OAK keys, then attach them to DS.
-ds_dates <- sdtm.oak::assign_datetime(
-  tgt_var = "DSDTC",
-  raw_dat = ds,
-  raw_var = c("DSDTCOL", "DSTMCOL"),
-  raw_fmt = c("mm-dd-yyyy", "H:M")
-) %>%
-  sdtm.oak::assign_datetime(
-    tgt_var = "DSSTDTC",
-    raw_dat = ds,
-    raw_var = "IT.DSSTDAT",
-    raw_fmt = "mm-dd-yyyy"
-  ) %>%
-  mutate(across(c(DSDTC, DSSTDTC), as.character))
-
+# Map the collection date and time separately from the date of the event.
 ds <- ds %>%
-  left_join(ds_dates, by = sdtm.oak::oak_id_vars(), relationship = "one-to-one") %>%
-  relocate(DSDTC, DSSTDTC, .after = VISIT)
+  sdtm.oak::assign_datetime(
+    raw_dat = ds_source,
+    raw_var = c("DSDTCOL", "DSTMCOL"),
+    raw_fmt = c("mm-dd-yyyy", "H:M"),
+    tgt_var = "DSDTC"
+  ) %>%
+  sdtm.oak::assign_datetime(
+    raw_dat = ds_source,
+    raw_var = "IT.DSSTDAT",
+    raw_fmt = "mm-dd-yyyy",
+    tgt_var = "DSSTDTC"
+  )
 
-# 9. Calculate the event study day relative to each participant's RFSTDTC.
-# The reference date is day 1. A missing reference date gives a missing study day.
+# 6. Derive study day and sequence number from the mapped event date.
+# RFSTDTC is day 1. A missing reference date gives a missing study day.
+# Use source row order to break same-day ties.
 ds <- ds %>%
   sdtm.oak::derive_study_day(
     dm_domain = dm,
@@ -143,10 +132,14 @@ ds <- ds %>%
     refdt = "RFSTDTC",
     study_day_var = "DSSTDY"
   ) %>%
-  # derive_study_day converts the event date to Date during calculation.
-  mutate(DSSTDTC = as.character(DSSTDTC))
+  sdtm.oak::derive_seq(
+    tgt_var = "DSSEQ",
+    rec_vars = c("STUDYID", "USUBJID", "DSSTDTC", "oak_id"),
+    sbj_vars = c("STUDYID", "USUBJID")
+  ) %>%
+  mutate(across(c(DSDTC, DSSTDTC), as.character))
 
-# 10. Keep the 12 requested variables in assessment order and export the result.
+# 7. Keep the 12 requested variables in assessment order and export the result.
 ds_clean <- ds %>%
   select(
     STUDYID, DOMAIN, USUBJID, DSSEQ, DSTERM, DSDECOD, DSCAT,

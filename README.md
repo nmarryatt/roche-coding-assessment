@@ -21,7 +21,7 @@ Run the [DS creation script](question_1_sdtm/01_create_ds_domain.R) from the rep
 Rscript question_1_sdtm/01_create_ds_domain.R > question_1_sdtm/01_create_ds_domain.log 2>&1
 ```
 
-The script writes [ds.csv](question_1_sdtm/ds.csv) with the 12 requested variables. It uses the published Demographics data for `USUBJID` and the study reference date, and Subject Visits data for visits absent from the study terminology lookup. `DSSTDY` is missing when the participant's reference date is unavailable. In RStudio, source the script to inspect the final dataframe, `ds_clean`.
+The script follows the [Pharmaverse AE workflow](https://pharmaverse.github.io/examples/sdtm/ae.html) and writes [ds.csv](question_1_sdtm/ds.csv) with the 12 requested variables. It uses the published Demographics data for `USUBJID` and the study reference date, and Subject Visits data for visits absent from the study terminology lookup. `DSSTDY` is missing when the participant's reference date is unavailable. In RStudio, source the script to inspect the final dataframe, `ds_clean`.
 
 ### Question 1 tests
 
