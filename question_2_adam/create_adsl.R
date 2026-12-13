@@ -1,16 +1,18 @@
 # Question 2 | ADaM Subject-Level Analysis Dataset (ADSL)
+# Last Updated: 14/12/2026
+# Author: Natalie Marryatt
 # Run from the repository root with Rscript question_2_adam/create_adsl.R.
 
 suppressPackageStartupMessages(library(dplyr))
 
-# 1. Read the packaged SDTM inputs specified in the assessment.
-dm <- admiral::convert_blanks_to_na(pharmaversesdtm::dm)
-vs <- pharmaversesdtm::vs
-ex <- pharmaversesdtm::ex
-ds <- pharmaversesdtm::ds
-ae <- pharmaversesdtm::ae
+## Set Up Data ======
+dm <- pharmaversesdtm::dm  # demographics
+vs <- pharmaversesdtm::vs  # vital signs
+ex <- pharmaversesdtm::ex  # exposure
+ds <- pharmaversesdtm::ds  # disposition
+ae <- pharmaversesdtm::ae  # adverse events
 
-# 2. Add the age group label and code to DM using the same definition.
+## Derive Age Groups and Population Flag ======
 age_group_definition <- admiral::exprs(
   ~condition,             ~AGEGR9,    ~AGEGR9N,
   AGE < 18,               "<18",      1L,
@@ -18,22 +20,19 @@ age_group_definition <- admiral::exprs(
   AGE > 50,               ">50",      3L
 )
 
-dm <- dm %>%
-  admiral::derive_vars_cat(definition = age_group_definition)
-
-# 3. Start ADSL from the enriched DM data and add the population flag.
-# The assessment defines ITTFL by whether ARM is populated.
-# In the supplied DM, "Screen Failure" is a populated ARM value.
+# Populated ARM includes screen failures.
 adsl <- dm %>%
+  admiral::convert_blanks_to_na() %>%
   select(-DOMAIN) %>%
+  admiral::derive_vars_cat(definition = age_group_definition) %>%
   mutate(ITTFL = if_else(is.na(ARM), "N", "Y"))
 
-# 4. Prepare dates for qualifying exposure records.
-# A zero dose counts only when the treatment is placebo.
+## Prepare Qualifying Exposure Records ======
+# Zero doses qualify for placebo only.
 valid_ex <- ex %>%
   filter(EXDOSE > 0 | (EXDOSE == 0 & grepl("PLACEBO", EXTRT, fixed = TRUE)))
 
-# Require complete calendar dates. Fill missing times to start or end of day.
+# "h" allows imputation of hours, minutes, and seconds.
 ex_dates <- valid_ex %>%
   admiral::derive_vars_dtm(
     new_vars_prefix = "TRTS",
@@ -51,10 +50,11 @@ ex_dates <- valid_ex %>%
     preserve = TRUE,
     ignore_seconds_flag = FALSE
   ) %>%
-  # The assessment leaves the start flag blank when only seconds were imputed.
+  # Leave seconds-only start flags blank.
   mutate(TRTSTMF = na_if(TRTSTMF, "S"))
 
-# 5. Select the earliest start and latest end. EXSEQ breaks datetime ties.
+## Derive Treatment Start and End ======
+# EXSEQ breaks datetime ties.
 adsl <- adsl %>%
   admiral::derive_vars_merged(
     dataset_add = ex_dates,
@@ -73,8 +73,8 @@ adsl <- adsl %>%
     mode = "last"
   )
 
-# 6. Take the latest complete date across all four sources.
-# Vital signs qualify when either result field is populated. Calendar dates are not imputed.
+## Derive Last Known Alive Date ======
+# Vital signs need at least one result. Use complete dates only.
 last_alive <- bind_rows(
   vs %>%
     filter(!is.na(VSSTRESN) | !is.na(na_if(trimws(VSSTRESC), ""))) %>%
@@ -89,10 +89,12 @@ last_alive <- bind_rows(
   filter(!is.na(alive_date)) %>%
   summarise(LSTAVLDT = max(alive_date), .by = c(STUDYID, USUBJID))
 
-# 7. Keep identifiers, demographic and arm fields, and the assessment derivations.
+## Select and Export Final ADSL ======
+# Keep all DM participants.
 adsl <- adsl %>%
   left_join(last_alive, by = c("STUDYID", "USUBJID"), relationship = "one-to-one")
 
+# Retain treatment end and its flag for traceability.
 adsl_clean <- adsl %>%
   select(
     STUDYID, USUBJID, SUBJID, SITEID,
@@ -101,7 +103,7 @@ adsl_clean <- adsl %>%
     TRTSDTM, TRTSTMF, TRTEDTM, TRTETMF, LSTAVLDT
   )
 
-# Preserve hours, minutes and seconds in the CSV while retaining R datetime types in adsl_clean.
+# Write full timestamps to CSV.
 output_path <- "question_2_adam/adsl.csv"
 write.csv(
   adsl_clean %>%
