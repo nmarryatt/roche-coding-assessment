@@ -1,11 +1,13 @@
-# Compute expected dates directly from the recorded SDTM strings.
+# Use base R to calculate the expected dates from complete SDTM strings.
 subject_date <- function(usubjid, dtc, subjects, fun) {
   complete <- !is.na(dtc) & grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}($|T)", dtc)
   dates <- as.Date(substr(dtc[complete], 1L, 10L), format = "%Y-%m-%d")
   summaries <- tapply(as.numeric(dates), usubjid[complete], fun)
+  # Match ADSL order and retain missing dates for participants without a match.
   as.Date(as.numeric(summaries[subjects]), origin = "1970-01-01")
 }
 
+# The packaged zero-dose placebo records use the label "PLACEBO".
 eligible_ex <- ex[which(ex$EXDOSE > 0 | (ex$EXDOSE == 0 & ex$EXTRT == "PLACEBO")), ]
 subjects <- adsl_clean$USUBJID
 
@@ -17,6 +19,7 @@ test_that("ADSL has one row per DM participant and the expected column types", {
   )
   character_columns <- setdiff(expected_columns, c("AGE", "AGEGR9N", "TRTSDTM", "TRTEDTM", "LSTAVLDT"))
 
+  # Compare the schema and DM participant IDs before checking R column types.
   expect_named(adsl_clean, expected_columns)
   expect_equal(nrow(adsl_clean), 306L)
   expect_equal(anyDuplicated(adsl_clean[c("STUDYID", "USUBJID")]), 0L)
@@ -30,6 +33,7 @@ test_that("ADSL has one row per DM participant and the expected column types", {
 })
 
 test_that("age group labels and codes match the age boundaries", {
+  # Check both cutoffs and missing age with examples, then check all DM ages.
   examples <- admiral::derive_vars_cat(
     data.frame(AGE = c(17, 18, 50, 51, NA_real_)),
     definition = age_group_definition
@@ -43,6 +47,7 @@ test_that("age group labels and codes match the age boundaries", {
 })
 
 test_that("ITTFL follows the specified rule for populated ARM", {
+  # Screen failures have a populated ARM in this data and must receive Y.
   arm_populated <- !is.na(dm$ARM) & nzchar(trimws(dm$ARM))
   screen_failures <- which(dm$ARM == "Screen Failure")
 
@@ -52,6 +57,8 @@ test_that("ITTFL follows the specified rule for populated ARM", {
 })
 
 test_that("exposure preparation filters doses and handles partial times", {
+  # Rows 1-4 cover date-only through full timestamps. Row 5 has partial dates.
+  # Rows 6-8 test exclusion of zero non-placebo, negative, and missing doses.
   examples <- data.frame(
     EXSEQ = 1:8,
     EXDOSE = c(0, 1, 1, 1, 1, 0, -1, NA_real_),
@@ -73,6 +80,7 @@ test_that("exposure preparation filters doses and handles partial times", {
     c("2024-01-02T00:00:00", "2024-01-02T09:00:00", "2024-01-02T09:30:00",
       "2024-01-02T09:30:15", NA_character_)
   )
+  # The start flag is blank when only seconds were imputed.
   expect_equal(result$TRTSTMF, c("H", "M", NA_character_, NA_character_, NA_character_))
   expect_equal(
     format(result$TRTEDTM, "%Y-%m-%dT%H:%M:%S", tz = "UTC"),
@@ -83,6 +91,7 @@ test_that("exposure preparation filters doses and handles partial times", {
 })
 
 test_that("treatment dates use the first qualifying start and last qualifying end", {
+  # Compare against the minimum EX start date and maximum EX end date per participant.
   expected_start <- subject_date(eligible_ex$USUBJID, eligible_ex$EXSTDTC, subjects, min)
   expected_end <- subject_date(eligible_ex$USUBJID, eligible_ex$EXENDTC, subjects, max)
   has_start <- !is.na(expected_start)
@@ -92,6 +101,7 @@ test_that("treatment dates use the first qualifying start and last qualifying en
   expect_equal(as.Date(adsl_clean$TRTEDTM, tz = "UTC"), expected_end)
   expect_equal(sum(has_start), 254L)
   expect_equal(sum(has_end), 252L)
+  # All populated dates in the supplied EX lack clock times.
   expect_equal(adsl_clean$TRTSTMF, ifelse(has_start, "H", NA_character_))
   expect_equal(adsl_clean$TRTETMF, ifelse(has_end, "H", NA_character_))
   expect_true(all(format(adsl_clean$TRTSDTM[has_start], "%T", tz = "UTC") == "00:00:00"))
@@ -99,6 +109,7 @@ test_that("treatment dates use the first qualifying start and last qualifying en
 })
 
 test_that("last known alive is the latest complete date from the four sources", {
+  # Require a VS result, then compare the latest eligible date from each source.
   has_vs_result <- !is.na(vs$VSSTRESN) | nzchar(trimws(vs$VSSTRESC), keepNA = TRUE)
   valid_vs <- vs[which(has_vs_result), ]
   expected <- pmax(
@@ -110,10 +121,12 @@ test_that("last known alive is the latest complete date from the four sources", 
   )
 
   expect_equal(adsl_clean$LSTAVLDT, expected)
+  # Every participant has at least one complete disposition date.
   expect_false(anyNA(adsl_clean$LSTAVLDT))
 })
 
 test_that("the CSV preserves ADSL values and full timestamps", {
+  # Compare exported text, including the seconds at midnight.
   expected_csv <- lapply(adsl_clean, as.character)
   expected_csv$TRTSDTM <- format(adsl_clean$TRTSDTM, "%Y-%m-%dT%H:%M:%S", tz = "UTC")
   expected_csv$TRTEDTM <- format(adsl_clean$TRTEDTM, "%Y-%m-%dT%H:%M:%S", tz = "UTC")
