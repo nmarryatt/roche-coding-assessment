@@ -67,4 +67,12 @@ Run the [AE summary script](question_3_tlg/01_create_ae_summary_table.R) from th
 Rscript question_3_tlg/01_create_ae_summary_table.R > question_3_tlg/01_create_ae_summary_table.log 2>&1
 ```
 
-The script uses `gtsummary` 2.7.0 and `gt` 1.4.0 to write [ae_summary_table.html](question_3_tlg/ae_summary_table.html). The table reports the number and percentage of participants with a treatment-emergent adverse event by actual treatment arm, with reported terms indented under their primary system organ class. Classes and terms within each class are ordered by the number of affected participants. Denominators include everyone flagged for the safety population in the packaged ADSL. The visualisations are pending.
+The script uses `gtsummary` 2.7.0 and `gt` 1.4.0 to write [ae_summary_table.html](question_3_tlg/ae_summary_table.html). The table reports the number and percentage of participants with a treatment-emergent adverse event by actual treatment arm, with reported terms indented under their primary system organ class. Classes and terms within each class are ordered by the number of affected participants. Denominators include everyone flagged for the safety population in the packaged ADSL.
+
+The [visualisations script](question_3_tlg/02_create_visualizations.R) prepares the severity distribution using `gtsummary` and exports a [stacked bar chart](question_3_tlg/ae_severity_distribution.png) using `ggplot2`. It counts all ADAE records in the safety population by actual treatment arm and severity, consistent with the sample plot. The bar segments show the severity counts and the x-axis labels show the arm totals.
+
+The [top 10 AE incidence plot](question_3_tlg/top_10_ae_incidence.png) ranks reported terms by the number of distinct safety participants with each event. Ties are ordered alphabetically. Incidence uses all 254 safety participants in ADSL as the denominator, including participants with no recorded AEs. The error bars show 95% Clopper–Pearson binomial confidence intervals for each term.
+
+```sh
+Rscript question_3_tlg/02_create_visualizations.R > question_3_tlg/02_create_visualizations.log 2>&1
+```
