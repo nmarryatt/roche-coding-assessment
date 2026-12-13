@@ -161,7 +161,7 @@ cat(
   nrow(ds_clean), "records and", ncol(ds_clean), "variables for",
   n_distinct(ds_clean$USUBJID), "participants.\n"
 )
-cat("Records with missing DSSTDY:", sum(is.na(ds_clean$DSSTDY)), "\n")
+cat(sprintf("Records with missing DSSTDY: %d\n", sum(is.na(ds_clean$DSSTDY))))
 
 if (interactive()) {
   View(ds_clean)

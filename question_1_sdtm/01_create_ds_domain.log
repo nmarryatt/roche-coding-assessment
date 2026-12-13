@@ -1,14 +1,15 @@
-Warning message:
-renv took longer than expected (13 seconds) to activate the sandbox.
-
-The sandbox can be disabled by setting:
-
-    RENV_CONFIG_SANDBOX_ENABLED = FALSE
-
-within an appropriate start-up .Renviron file.
-
-See `?renv::config` for more details. 
-Warning message:
-package ‘dplyr’ was built under R version 4.5.2 
 Created question_1_sdtm/ds.csv with 850 records and 12 variables for 306 participants.
-Records with missing DSSTDY: 52 
+Records with missing DSSTDY: 52
+ds-domain: .....................................
+
+══ DONE ════════════════════════════════════════════════════════════════════════
+
+Question 1 test results
+- DS contains the requested columns with SDTMIG types (6 checks passed)
+- participant records are preserved and numbered in chronological order (5 checks passed)
+- reported terms, standard terms and categories follow the form rules (12 checks passed)
+- visit numbers preserve both planned and fractional unscheduled visits (6 checks passed)
+- ISO 8601 dates preserve the source dates and collection time precision (3 checks passed)
+- study days use the DM reference date and skip day zero (5 checks passed)
+
+6 test groups. 37 checks passed, 0 failures, 0 warnings, 0 skipped groups.
