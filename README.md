@@ -58,3 +58,13 @@ You can also run the standalone test runner from the repository root.
 ```sh
 Rscript question_2_adam/tests/run_tests.R
 ```
+
+## Question 3 adverse event reporting
+
+Run the [AE summary script](question_3_tlg/01_create_ae_summary_table.R) from the repository root.
+
+```sh
+Rscript question_3_tlg/01_create_ae_summary_table.R > question_3_tlg/01_create_ae_summary_table.log 2>&1
+```
+
+The script uses `gtsummary` 2.7.0 and `gt` 1.4.0 to write [ae_summary_table.html](question_3_tlg/ae_summary_table.html). The table reports the number and percentage of participants with a treatment-emergent adverse event by actual treatment arm, with reported terms indented under their primary system organ class. Classes and terms within each class are ordered by the number of affected participants. Denominators include everyone flagged for the safety population in the packaged ADSL. The visualisations are pending.
