@@ -7,3 +7,6 @@ AGENTS.md
 .env
 .venv/
 __pycache__/
+
+/question_1_sdtm/00_explore_data.log
+/question_1_sdtm/variable_mapping.md
