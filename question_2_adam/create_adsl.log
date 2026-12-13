@@ -1,6 +1,18 @@
-Warning message:
-package ‘dplyr’ was built under R version 4.5.2 
 Created question_2_adam/adsl.csv with 306 rows and 21 variables for 306 participants.
 Participants with a treatment start: 254
 Participants with a treatment end: 252
 Participants with a last known alive date: 306
+adsl: ..................................
+
+══ DONE ════════════════════════════════════════════════════════════════════════
+
+Question 2 test results
+- ADSL has one row per DM participant and the expected column types (10 checks passed)
+- age group labels and codes match the age boundaries (4 checks passed)
+- ITTFL follows the specified rule for populated ARM (3 checks passed)
+- exposure preparation filters doses and handles partial times (5 checks passed)
+- treatment dates use the first qualifying start and last qualifying end (8 checks passed)
+- last known alive is the latest complete date from the four sources (2 checks passed)
+- the CSV preserves ADSL values and full timestamps (2 checks passed)
+
+7 test groups. 34 checks passed, 0 failures, 0 warnings, 0 skipped groups.

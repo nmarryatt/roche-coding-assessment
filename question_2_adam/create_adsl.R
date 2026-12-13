@@ -3,7 +3,14 @@
 # Author: Natalie Marryatt
 # Run from the repository root with Rscript question_2_adam/create_adsl.R.
 
-suppressPackageStartupMessages(library(dplyr))
+withCallingHandlers(
+  suppressPackageStartupMessages(library(dplyr)),
+  warning = function(w) {
+    if (grepl("^package .dplyr. was built under R version ", conditionMessage(w))) {
+      invokeRestart("muffleWarning")
+    }
+  }
+)
 
 ## Set Up Data ======
 dm <- pharmaversesdtm::dm  # demographics
@@ -28,30 +35,32 @@ adsl <- dm %>%
   mutate(ITTFL = if_else(is.na(ARM), "N", "Y"))
 
 ## Prepare Qualifying Exposure Records ======
-# Zero doses qualify for placebo only.
-valid_ex <- ex %>%
-  filter(EXDOSE > 0 | (EXDOSE == 0 & grepl("PLACEBO", EXTRT, fixed = TRUE)))
+prepare_exposure_dates <- function(ex) {
+  # Zero doses qualify for placebo only.
+  ex %>%
+    filter(EXDOSE > 0 | (EXDOSE == 0 & grepl("PLACEBO", EXTRT, fixed = TRUE))) %>%
+    # "h" allows imputation of hours, minutes, and seconds.
+    admiral::derive_vars_dtm(
+      new_vars_prefix = "TRTS",
+      dtc = EXSTDTC,
+      highest_imputation = "h",
+      time_imputation = "00:00:00",
+      preserve = TRUE,
+      ignore_seconds_flag = FALSE
+    ) %>%
+    admiral::derive_vars_dtm(
+      new_vars_prefix = "TRTE",
+      dtc = EXENDTC,
+      highest_imputation = "h",
+      time_imputation = "last",
+      preserve = TRUE,
+      ignore_seconds_flag = FALSE
+    ) %>%
+    # Leave seconds-only start flags blank.
+    mutate(TRTSTMF = na_if(TRTSTMF, "S"))
+}
 
-# "h" allows imputation of hours, minutes, and seconds.
-ex_dates <- valid_ex %>%
-  admiral::derive_vars_dtm(
-    new_vars_prefix = "TRTS",
-    dtc = EXSTDTC,
-    highest_imputation = "h",
-    time_imputation = "00:00:00",
-    preserve = TRUE,
-    ignore_seconds_flag = FALSE
-  ) %>%
-  admiral::derive_vars_dtm(
-    new_vars_prefix = "TRTE",
-    dtc = EXENDTC,
-    highest_imputation = "h",
-    time_imputation = "last",
-    preserve = TRUE,
-    ignore_seconds_flag = FALSE
-  ) %>%
-  # Leave seconds-only start flags blank.
-  mutate(TRTSTMF = na_if(TRTSTMF, "S"))
+ex_dates <- prepare_exposure_dates(ex)
 
 ## Derive Treatment Start and End ======
 # EXSEQ breaks datetime ties.
@@ -120,3 +129,10 @@ cat(sprintf(
 cat(sprintf("Participants with a treatment start: %d\n", sum(!is.na(adsl_clean$TRTSDTM))))
 cat(sprintf("Participants with a treatment end: %d\n", sum(!is.na(adsl_clean$TRTEDTM))))
 cat(sprintf("Participants with a last known alive date: %d\n", sum(!is.na(adsl_clean$LSTAVLDT))))
+
+## Run Submission Checks ======
+# Run tests when invoked with Rscript.
+if (sys.nframe() == 0L) {
+  source("question_2_adam/tests/run_tests.R")
+  run_adsl_tests(environment())
+}

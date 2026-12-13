@@ -47,6 +47,14 @@ Run the [ADSL creation script](question_2_adam/create_adsl.R) from the repositor
 Rscript question_2_adam/create_adsl.R > question_2_adam/create_adsl.log 2>&1
 ```
 
-The script writes [adsl.csv](question_2_adam/adsl.csv) and the command captures the run in [create_adsl.log](question_2_adam/create_adsl.log). The final dataframe, `adsl_clean`, combines the DM identifiers, demographics, and treatment arms with the assessment derivations. It retains treatment end and its time imputation flag to support the last-known-alive calculation.
+The script writes [adsl.csv](question_2_adam/adsl.csv) and automatically runs the [Question 2 tests](question_2_adam/tests/test-adsl.R) when invoked with `Rscript`. The command captures the build and named test results in [create_adsl.log](question_2_adam/create_adsl.log). The final dataframe, `adsl_clean`, combines the DM identifiers, demographics, and treatment arms with the assessment derivations. It retains treatment end and its time imputation flag to support the last-known-alive calculation.
 
 The specified `ITTFL` rule uses whether `ARM` is populated, which includes `Screen Failure` in the supplied data. `LSTAVLDT` uses the latest complete VS, AE, DS, or treatment end date.
+
+### Question 2 tests
+
+You can also run the standalone test runner from the repository root.
+
+```sh
+Rscript question_2_adam/tests/run_tests.R
+```
