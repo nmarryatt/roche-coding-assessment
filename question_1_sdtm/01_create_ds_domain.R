@@ -1,22 +1,23 @@
 # Question 1 | SDTM Disposition (DS)
-# Run from the repository root with Rscript question_1_sdtm/01_create_ds_domain.R.
+# Last Updated: 14/12/2026
+# Author: Natalie Marryatt
+# Run from the repository root with Rscript question_1_sdtm/01_create_ds_domain.R
 
+## Set Up Data ======
 suppressPackageStartupMessages(library(dplyr))
 
-# 1. Read the source data.
 ds_raw <- pharmaverseraw::ds_raw
 dm <- pharmaversesdtm::dm
 
-# 2. Create OAK keys so mappings stay attached to the correct record.
+# OAK keys link mappings to the source row.
 ds_source <- ds_raw %>%
   sdtm.oak::generate_oak_id_vars(pat_var = "PATNUM", raw_src = "ds_raw")
 oak_keys <- sdtm.oak::oak_id_vars()
 
-# 3. Read the study controlled terminology.
 study_ct <- sdtm.oak::read_ct_spec("references/study_ct.csv")
 
-# 4. Start the target with DSTERM, the DS topic variable.
-# The form uses "Other, specify" text in preference to IT.DSTERM.
+## Map the Disposition Topic ======
+# Use OTHERSP when present.
 ds_source <- ds_source %>%
   mutate(reported_term = coalesce(OTHERSP, IT.DSTERM))
 
@@ -26,8 +27,8 @@ ds <- sdtm.oak::assign_no_ct(
   tgt_var = "DSTERM"
 )
 
-# 5. Map the identifiers, qualifiers and timing variables.
-# In this pilot study, the raw PATNUM matches SITEID-SUBJID in DM.
+## Map Subject Identifiers ======
+# PATNUM matches SITEID-SUBJID in this study.
 subject_ids <- dm %>%
   transmute(STUDYID, PATNUM = paste(SITEID, SUBJID, sep = "-"), USUBJID)
 
@@ -39,11 +40,11 @@ ds <- ds %>%
   left_join(subject_ids, by = c("STUDYID", "PATNUM"), relationship = "many-to-one") %>%
   mutate(DOMAIN = "DS")
 
+## Map Disposition Term and Category ======
 disposition_terms <- study_ct %>%
   filter(codelist_code == "C66727")
 
-# The raw reason can match either the collected label or the standard term.
-# For example, the lookup contains "Complete", but the raw data uses "Completed".
+# Match collected labels and standard terms.
 disposition_lookup <- bind_rows(
   disposition_terms %>% transmute(reason_key = collected_value, standard_term = term_value),
   disposition_terms %>% transmute(reason_key = term_value, standard_term = term_value)
@@ -51,7 +52,7 @@ disposition_lookup <- bind_rows(
   mutate(reason_key = toupper(trimws(reason_key))) %>%
   distinct()
 
-# Apply the form's Other-event rule and map randomisation separately from C66727.
+# Map Other events and randomisation outside C66727.
 ds <- ds %>%
   mutate(reason_key = toupper(trimws(IT.DSDECOD))) %>%
   left_join(disposition_lookup, by = "reason_key", relationship = "many-to-one") %>%
@@ -69,7 +70,7 @@ ds <- ds %>%
   ) %>%
   select(-reason_key, -standard_term)
 
-# Match the raw visit label to the study visit number and name.
+## Map Visit Name and Number ======
 visit_numbers <- study_ct %>%
   filter(codelist_code == "VISITNUM") %>%
   transmute(visit_key = toupper(trimws(collected_value)), VISITNUM = as.numeric(term_value))
@@ -83,8 +84,7 @@ ds <- ds %>%
   left_join(visit_numbers, by = "visit_key", relationship = "many-to-one") %>%
   left_join(visit_names, by = "visit_key", relationship = "many-to-one")
 
-# Fill gaps using the published Subject Visits (SV) data for the same study.
-# Use one name and number per study and label, even if many participants share it.
+# Use SV for gaps in the study visit lookup.
 missing_visits <- ds %>%
   filter(is.na(VISITNUM) | is.na(VISIT)) %>%
   distinct(STUDYID, visit_key)
@@ -107,7 +107,8 @@ ds <- ds %>%
   ) %>%
   select(-visit_key, -sv_visitnum, -sv_visit)
 
-# Map the collection date and time separately from the date of the event.
+## Map Collection and Event Dates ======
+# Keep date-only values when collection time is missing.
 ds <- ds %>%
   sdtm.oak::assign_datetime(
     raw_dat = ds_source,
@@ -122,9 +123,8 @@ ds <- ds %>%
     tgt_var = "DSSTDTC"
   )
 
-# 6. Derive study day and sequence number from the mapped event date.
-# RFSTDTC is day 1. A missing reference date gives a missing study day.
-# Use source row order to break same-day ties.
+## Derive Study Day and Sequence ======
+# RFSTDTC is day 1. Source row order breaks same-day ties.
 ds <- ds %>%
   sdtm.oak::derive_study_day(
     dm_domain = dm,
@@ -139,7 +139,7 @@ ds <- ds %>%
   ) %>%
   mutate(across(c(DSDTC, DSSTDTC), as.character))
 
-# 7. Keep the 12 requested variables in assessment order and export the result.
+## Select and Export Final DS ======
 ds_clean <- ds %>%
   select(
     STUDYID, DOMAIN, USUBJID, DSSEQ, DSTERM, DSDECOD, DSCAT,
