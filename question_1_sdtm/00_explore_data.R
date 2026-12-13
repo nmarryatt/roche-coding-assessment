@@ -1,4 +1,7 @@
-# Run from the repository root. This script profiles inputs for Question 1.
+# Exploratory analysis for Question 1 | SDTM Disposition (DS)
+# Date: 13/12/2026
+# Author: Natalie Marryatt
+# Run from the repository root.
 suppressPackageStartupMessages(library(dplyr))
 
 ds_raw <- pharmaverseraw::ds_raw
@@ -10,13 +13,22 @@ sdtmig <- read.csv("references/SDTMIG_v3.4.csv", check.names = FALSE)
 dm <- pharmaversesdtm::dm
 sv <- pharmaversesdtm::sv
 
+cat("\nRaw data structure\n")
+glimpse(ds_raw)
+
+if (interactive()) {
+  View(ds_raw)
+}
+
 profile <- function(data, name) {
+  missing <- vapply(data, function(x) sum(is.na(x)), integer(1))
   cat("\n", name, " (", nrow(data), " rows x ", ncol(data), " columns)\n", sep = "")
   print(data.frame(
     variable = names(data),
     type = vapply(data, typeof, character(1)),
     class = vapply(data, function(x) paste(class(x), collapse = "/"), character(1)),
-    missing = vapply(data, function(x) sum(is.na(x)), integer(1)),
+    missing = missing,
+    percent_missing = round(100 * missing / nrow(data), 1),
     blank = vapply(data, function(x) {
       sum(is.character(x) & trimws(as.character(x)) == "", na.rm = TRUE)
     }, integer(1)),
@@ -39,25 +51,85 @@ for (variable in c("STUDY", "SITENM", "INSTANCE", "FORM", "FORML",
 
 cat("\nSource checks\n")
 stopifnot(!anyNA(ds_raw[c("STUDY", "PATNUM")]))
+event_date <- as.Date(ds_raw$IT.DSSTDAT, format = "%m-%d-%Y")
+collection_date <- as.Date(ds_raw$DSDTCOL, format = "%m-%d-%Y")
 print(c(
+  records = nrow(ds_raw),
   subjects = n_distinct(ds_raw$STUDY, ds_raw$PATNUM),
   exact_duplicate_rows = sum(duplicated(ds_raw)),
   repeated_subject_visit_rows = sum(duplicated(select(ds_raw, STUDY, PATNUM, INSTANCE))),
   other_reason_and_collected_code = sum(!is.na(ds_raw$OTHERSP) & !is.na(ds_raw$IT.DSDECOD)),
   missing_both_term_sources = sum(is.na(ds_raw$OTHERSP) & is.na(ds_raw$IT.DSTERM)),
   missing_both_code_sources = sum(is.na(ds_raw$OTHERSP) & is.na(ds_raw$IT.DSDECOD)),
-  invalid_collection_dates = sum(is.na(as.Date(ds_raw$DSDTCOL, "%m-%d-%Y")) & !is.na(ds_raw$DSDTCOL)),
-  invalid_event_dates = sum(is.na(as.Date(ds_raw$IT.DSSTDAT, "%m-%d-%Y")) & !is.na(ds_raw$IT.DSSTDAT)),
+  invalid_collection_dates = sum(is.na(collection_date) & !is.na(ds_raw$DSDTCOL)),
+  invalid_event_dates = sum(is.na(event_date) & !is.na(ds_raw$IT.DSSTDAT)),
   invalid_collection_times = sum(!is.na(ds_raw$DSTMCOL) &
     !grepl("^([01][0-9]|2[0-3]):[0-5][0-9]$", ds_raw$DSTMCOL)),
-  different_collection_and_event_dates = sum(ds_raw$DSDTCOL != ds_raw$IT.DSSTDAT, na.rm = TRUE)
+  different_collection_and_event_dates = sum(collection_date != event_date, na.rm = TRUE),
+  missing_collection_times = sum(is.na(ds_raw$DSTMCOL)),
+  recorded_death_dates = sum(!is.na(ds_raw$DEATHDT))
 ))
+
+# A participant can have several records, including at the same visit.
+cat("\nRecords per participant\n")
+ds_raw %>%
+  count(STUDY, PATNUM, name = "records_per_participant") %>%
+  count(records_per_participant, name = "participants") %>%
+  print(n = Inf)
+
+cat("\nParticipant and visit combinations with multiple records\n")
+ds_raw %>%
+  count(STUDY, PATNUM, INSTANCE, name = "records") %>%
+  summarise(participant_visits_with_multiple_records = sum(records > 1L)) %>%
+  print()
+
+cat("\nWhich event fields are populated together?\n")
+ds_raw %>%
+  count(
+    reported_term_present = !is.na(IT.DSTERM),
+    selected_reason_present = !is.na(IT.DSDECOD),
+    other_text_present = !is.na(OTHERSP),
+    name = "records"
+  ) %>%
+  print(width = Inf)
 
 cat("\nDS metadata in the supplied SDTMIG v3.4 extract\n")
 sdtmig |>
   filter(.data[["Dataset Name"]] == "DS") |>
   select(all_of(c("Variable Name", "Type", "Core"))) |>
   print(row.names = FALSE)
+
+# Review the 12 target variables in the order requested by the assessment.
+ds_variables <- c(
+  "STUDYID", "DOMAIN", "USUBJID", "DSSEQ", "DSTERM", "DSDECOD", "DSCAT",
+  "VISITNUM", "VISIT", "DSDTC", "DSSTDTC", "DSSTDY"
+)
+visit_variables <- c("VISITNUM", "VISIT")
+
+# The supplied extract defines these two visit variables in SV.
+ds_metadata <- sdtmig %>%
+  filter(
+    (`Dataset Name` == "DS" & `Variable Name` %in% setdiff(ds_variables, visit_variables)) |
+      (`Dataset Name` == "SV" & `Variable Name` %in% visit_variables)
+  ) %>%
+  transmute(
+    variable = `Variable Name`,
+    label = `Variable Label`,
+    type = Type,
+    ds_core = if_else(`Dataset Name` == "DS", Core, NA_character_),
+    codelist_codes = na_if(`CDISC CT Codelist Code(s)`, ""),
+    source_domain = `Dataset Name`,
+    notes = `CDISC Notes`
+  ) %>%
+  arrange(match(variable, ds_variables))
+
+stopifnot(identical(ds_metadata$variable, ds_variables))
+
+cat("\nSDTMIG v3.4 metadata for the 12 assessment variables\n")
+ds_metadata %>%
+  select(-notes) %>%
+  print(row.names = FALSE)
+# In RStudio, run View(ds_metadata) to read the full CDISC notes.
 
 cat("\nRaw disposition reasons versus exact collected values in C66727\n")
 disposition_terms <- study_ct |> filter(codelist_code == "C66727")

@@ -18,7 +18,7 @@ The exploratory script profiles the inputs and checks the coverage of the propos
 Run the [DS creation script](question_1_sdtm/01_create_ds_domain.R) from the repository root.
 
 ```sh
-Rscript question_1_sdtm/01_create_ds_domain.R
+Rscript question_1_sdtm/01_create_ds_domain.R > question_1_sdtm/01_create_ds_domain.log 2>&1
 ```
 
-The current script sets `STUDYID` and `DOMAIN`, retains `PATNUM`, assigns `DSSEQ` by event date within each participant, and derives the event terms, category, and visit fields. The visit lookup uses the study terminology file and published Subject Visits data. The `USUBJID` derivation is pending. In RStudio, source the script to inspect the working dataset.
+The script writes [ds.csv](question_1_sdtm/ds.csv) with the 12 requested variables. It uses the published Demographics data for `USUBJID` and the study reference date, and Subject Visits data for visits absent from the study terminology lookup. `DSSTDY` is missing when the participant's reference date is unavailable. In RStudio, source the script to inspect the final dataframe, `ds_clean`.

@@ -1,0 +1,14 @@
+Warning message:
+renv took longer than expected (13 seconds) to activate the sandbox.
+
+The sandbox can be disabled by setting:
+
+    RENV_CONFIG_SANDBOX_ENABLED = FALSE
+
+within an appropriate start-up .Renviron file.
+
+See `?renv::config` for more details. 
+Warning message:
+package ‘dplyr’ was built under R version 4.5.2 
+Created question_1_sdtm/ds.csv with 850 records and 12 variables for 306 participants.
+Records with missing DSSTDY: 52 
