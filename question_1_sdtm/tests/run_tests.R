@@ -1,4 +1,4 @@
-# Run from the repository root with Rscript question_1_sdtm/run_tests.R.
+# Run from the repository root with Rscript question_1_sdtm/tests/run_tests.R.
 # Rebuild DS before testing the R dataframe and the exported CSV.
 ds_build <- new.env()
 withCallingHandlers(

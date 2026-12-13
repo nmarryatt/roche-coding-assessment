@@ -28,7 +28,7 @@ The script writes [ds.csv](question_1_sdtm/ds.csv) with the 12 requested variabl
 Run this command from the repository root after restoring the R packages and placing `references/study_ct.csv`.
 
 ```sh
-Rscript question_1_sdtm/run_tests.R
+Rscript question_1_sdtm/tests/run_tests.R
 ```
 
 The runner rebuilds `ds.csv` and uses `testthat` 3.3.2 to check the R dataframe and CSV. The [tests](question_1_sdtm/tests/test-ds-domain.R) cover column types, row preservation, event and visit mappings, date precision, and study days. The report lists each test group and the number of checks that passed.
@@ -36,5 +36,5 @@ The runner rebuilds `ds.csv` and uses `testthat` 3.3.2 to check the R dataframe 
 Use this command to capture both the build and test results in the assessment log.
 
 ```sh
-Rscript question_1_sdtm/run_tests.R > question_1_sdtm/01_create_ds_domain.log 2>&1
+Rscript question_1_sdtm/tests/run_tests.R > question_1_sdtm/01_create_ds_domain.log 2>&1
 ```
