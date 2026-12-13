@@ -76,3 +76,15 @@ The [top 10 AE incidence plot](question_3_tlg/top_10_ae_incidence.png) ranks rep
 ```sh
 Rscript question_3_tlg/02_create_visualizations.R > question_3_tlg/02_create_visualizations.log 2>&1
 ```
+
+### Question 3 tests
+
+Both Question 3 scripts automatically run the full test suite when launched with `Rscript` from the repository root. The [test runner](question_3_tlg/tests/run_tests.R) rebuilds all three outputs in a temporary directory. It compares every TEAE table cell with participant counts from ADAE and ADSL, checks the severity counts and labels against ADAE, and verifies the top 10 rankings, incidence estimates and exact confidence intervals.
+
+The logs list each passing test group and its check count, followed by the total.
+
+To run the tests on their own, use the standalone runner.
+
+```sh
+Rscript question_3_tlg/tests/run_tests.R
+```

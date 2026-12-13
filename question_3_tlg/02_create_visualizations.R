@@ -207,3 +207,9 @@ top_ae_plot <- ggplot(
 top_ae_plot_path <- "question_3_tlg/top_10_ae_incidence.png"
 ggsave(top_ae_plot_path, plot = top_ae_plot, width = 10, height = 6, dpi = 300, bg = "white")
 cat("Created", top_ae_plot_path, "\n")
+
+## Run Submission Checks ======
+if (sys.nframe() == 0L) {
+  source("question_3_tlg/tests/run_tests.R")
+  run_q3_tests()
+}

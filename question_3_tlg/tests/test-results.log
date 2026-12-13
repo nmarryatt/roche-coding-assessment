@@ -1,0 +1,16 @@
+
+Question 3 validation
+ae-reporting: ...................................
+
+══ DONE ════════════════════════════════════════════════════════════════════════
+
+Passed test groups
+- the TEAE HTML presents the correct participant counts and percentages (10 checks passed)
+- the severity plot presents all safety AE records by treatment and severity (12 checks passed)
+- the top 10 plot presents ranked participant incidence and exact intervals (11 checks passed)
+- both plots export as PNG files (2 checks passed)
+Total: 35 checks passed across 4 test groups.
+Warning messages:
+1: package ‘dplyr’ was built under R version 4.5.2
+2: package ‘ggplot2’ was built under R version 4.5.2
+3: package ‘testthat’ was built under R version 4.5.2

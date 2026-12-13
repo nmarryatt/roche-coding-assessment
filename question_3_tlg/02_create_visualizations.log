@@ -1,20 +1,20 @@
 Warning message:
-package ‘dplyr’ was built under R version 4.5.2 
+package ‘dplyr’ was built under R version 4.5.2
 Warning message:
-package ‘ggplot2’ was built under R version 4.5.2 
+package ‘ggplot2’ was built under R version 4.5.2
 # A tibble: 9 × 5
   ACTARM               AESEV    event_count arm_event_total percent
   <chr>                <fct>          <int>           <int>   <dbl>
-1 Placebo              MILD             219             301   72.8 
-2 Placebo              MODERATE          74             301   24.6 
+1 Placebo              MILD             219             301   72.8
+2 Placebo              MODERATE          74             301   24.6
 3 Placebo              SEVERE             8             301    2.66
-4 Xanomeline High Dose MILD             300             436   68.8 
-5 Xanomeline High Dose MODERATE         126             436   28.9 
+4 Xanomeline High Dose MILD             300             436   68.8
+5 Xanomeline High Dose MODERATE         126             436   28.9
 6 Xanomeline High Dose SEVERE            10             436    2.29
-7 Xanomeline Low Dose  MILD             251             454   55.3 
-8 Xanomeline Low Dose  MODERATE         178             454   39.2 
+7 Xanomeline Low Dose  MILD             251             454   55.3
+8 Xanomeline Low Dose  MODERATE         178             454   39.2
 9 Xanomeline Low Dose  SEVERE            25             454    5.51
-Created question_3_tlg/ae_severity_distribution.png 
+Created question_3_tlg/ae_severity_distribution.png
 Incidence denominator: 254 safety participants
 # A tibble: 10 × 5
    AETERM                      participants incidence  lower upper
@@ -29,4 +29,18 @@ Incidence denominator: 254 safety participants
  8 APPLICATION SITE IRRITATION           21    0.0827 0.0519 0.124
  9 DIARRHOEA                             18    0.0709 0.0425 0.110
 10 SINUS BRADYCARDIA                     17    0.0669 0.0395 0.105
-Created question_3_tlg/top_10_ae_incidence.png 
+Created question_3_tlg/top_10_ae_incidence.png
+
+Question 3 validation
+ae-reporting: ...................................
+
+══ DONE ════════════════════════════════════════════════════════════════════════
+
+Passed test groups
+- the TEAE HTML presents the correct participant counts and percentages (10 checks passed)
+- the severity plot presents all safety AE records by treatment and severity (12 checks passed)
+- the top 10 plot presents ranked participant incidence and exact intervals (11 checks passed)
+- both plots export as PNG files (2 checks passed)
+Total: 35 checks passed across 4 test groups.
+Warning message:
+package ‘testthat’ was built under R version 4.5.2

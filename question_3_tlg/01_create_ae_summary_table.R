@@ -58,3 +58,9 @@ cat(sprintf(
   file.path(output_dir, output_file), nrow(safety_adsl)
 ))
 cat(sprintf("Participants with any TEAE: %d\n", n_distinct(teae$STUDYID, teae$USUBJID)))
+
+## Run Submission Checks ======
+if (sys.nframe() == 0L) {
+  source("question_3_tlg/tests/run_tests.R")
+  run_q3_tests()
+}
