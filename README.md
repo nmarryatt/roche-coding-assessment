@@ -38,3 +38,15 @@ Use this command to capture both the build and test results in the assessment lo
 ```sh
 Rscript question_1_sdtm/tests/run_tests.R > question_1_sdtm/01_create_ds_domain.log 2>&1
 ```
+
+## Question 2 ADSL creation
+
+Run the [ADSL creation script](question_2_adam/create_adsl.R) from the repository root. It uses `admiral` 1.6.1 and the five packaged SDTM domains specified in the assessment.
+
+```sh
+Rscript question_2_adam/create_adsl.R > question_2_adam/create_adsl.log 2>&1
+```
+
+The script writes [adsl.csv](question_2_adam/adsl.csv) and the command captures the run in [create_adsl.log](question_2_adam/create_adsl.log). The final dataframe, `adsl_clean`, combines the DM identifiers, demographics, and treatment arms with the assessment derivations. It retains treatment end and its time imputation flag to support the last-known-alive calculation.
+
+The specified `ITTFL` rule uses whether `ARM` is populated, which includes `Screen Failure` in the supplied data. `LSTAVLDT` uses the latest complete VS, AE, DS, or treatment end date.

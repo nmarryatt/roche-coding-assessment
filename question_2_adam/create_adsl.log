@@ -1,0 +1,6 @@
+Warning message:
+package ‘dplyr’ was built under R version 4.5.2 
+Created question_2_adam/adsl.csv with 306 rows and 21 variables for 306 participants.
+Participants with a treatment start: 254
+Participants with a treatment end: 252
+Participants with a last known alive date: 306
