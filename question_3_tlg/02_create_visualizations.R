@@ -213,8 +213,10 @@ top_ae_plot <- ggplot(
   ) +
   labs(
     title = "Top 10 Most Frequent Adverse Events",
-    subtitle = sprintf("Safety population (n = %d) | 
-                       95%% Clopper–Pearson confidence intervals", safety_n),
+    subtitle = sprintf(
+      "Safety population (n = %d) | 95%% Clopper–Pearson confidence intervals", 
+      safety_n
+      ),
     x = "Percentage of patients (%)", y = NULL
   ) +
   theme_minimal(base_size = 12) +
