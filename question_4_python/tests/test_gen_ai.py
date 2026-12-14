@@ -2,6 +2,7 @@
 
 import csv
 import json
+import sys
 import unittest
 from importlib import import_module
 from pathlib import Path
@@ -11,9 +12,11 @@ from langchain_core.runnables import RunnableLambda
 from pydantic import ValidationError
 
 
+QUESTION_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(QUESTION_DIR))
 gen_ai = import_module("01_gen_ai")
 ClinicalTrialDataAgent = gen_ai.ClinicalTrialDataAgent
-DATA_PATH = Path(__file__).with_name("adae.csv")
+DATA_PATH = QUESTION_DIR / "adae.csv"
 
 
 class ClinicalTrialDataAgentTests(unittest.TestCase):
@@ -41,16 +44,28 @@ class ClinicalTrialDataAgentTests(unittest.TestCase):
                 print(f"\n{question}\n{json.dumps(result)}", flush=True)
 
     def test_invalid_model_output_is_rejected(self) -> None:
-        for response in (
-            '{"target_column": "UNKNOWN_COLUMN", "filter_value": "01"}',
-            '{"target_column": "AESEV", "filter_value": "  "}',
-            '{"error": "unsupported question"}',
-            "not JSON",
-        ):
+        cases = [
+            ('{"target_column": "UNKNOWN_COLUMN", "filter_value": "01"}', ValidationError),
+            ('{"target_column": "AESEV", "filter_value": "  "}', ValidationError),
+            ('{"error": "unsupported question"}', ValueError),
+            ("not JSON", json.JSONDecodeError),
+        ]
+        for response, expected_error in cases:
             with self.subTest(response=response):
                 agent = ClinicalTrialDataAgent(self.events, RunnableLambda(lambda _: response))
-                with self.assertRaises(ValidationError):
+                with self.assertRaises(expected_error) as caught:
                     agent.ask("Ask about adverse events")
+                self.assertIs(type(caught.exception), expected_error)
+
+    def test_valid_unobserved_category_returns_zero_matches(self) -> None:
+        events = self.events.loc[self.events["AESOD"] == "N", ["USUBJID", "AESOD"]]
+        response = '{"target_column": "AESOD", "filter_value": "Y"}'
+        agent = ClinicalTrialDataAgent(events, RunnableLambda(lambda _: response))
+
+        self.assertEqual(
+            agent.ask("Which participants had an adverse event associated with overdose?"),
+            {"count": 0, "subject_ids": []},
+        )
 
     def test_filter_text_is_literal(self) -> None:
         response = '{"target_column": "AETERM", "filter_value": ".*"}'

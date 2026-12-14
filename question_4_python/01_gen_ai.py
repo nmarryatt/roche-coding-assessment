@@ -72,12 +72,12 @@ AE_SCHEMA = {
 class AEQuery(BaseModel):
     """A single filter supported by the adverse-event dataset."""
 
-    model_config = ConfigDict(extra="forbid") # reject any additional fields
+    model_config = ConfigDict(extra="forbid")
 
-    target_column: str # define target col
+    target_column: str
     filter_value: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
-    # emsure LLM has selected a recognised column in AE schema
+    # restrict queries to recognised AE variables
     @field_validator("target_column")
     @classmethod
     def validate_target_column(cls, value: str) -> str:
@@ -85,20 +85,24 @@ class AEQuery(BaseModel):
             raise ValueError("Choose a column from the AE schema.")
         return value
 
+
+# Instructs LLM to translate natural language into a structured, single-column filter
 QUERY_PROMPT = ChatPromptTemplate.from_messages(
     [
         (
             "system",
-            "Translate the user's question into a single adverse-event filter. "
-            "Use this dataset schema: {schema}\n"
-            "Return a JSON object with exactly the keys target_column and filter_value. "
-            "Choose one listed column. Express filter_value as a literal string. "
-            "For a category, use its recorded value, such as Y or N for flags. "
-            "For a date, use YYYY-MM-DD or the exact recorded datetime. "
-            "Severity (AESEV) describes intensity. Seriousness (AESER) is a separate flag. "
-            "Default to AETERM for reported event names and AESOC for primary organ class. "
-            "The result will be the count and list of participants with at least one matching AE. "
-            "If the request cannot be answered with one filter and a participant count or list, return "
+            "Translate the user's question into a single adverse event filter. "
+            "Use the following dataset schema:\n{schema}\n"
+            "Return a JSON object with exactly two keys: target_column and filter_value. "
+            "Select a column from the schema and provide the filter value as a literal string. "
+            "Use the observed category values as guidance for the dataset's terminology. "
+            "A valid category can be absent from the data and return zero matches. "
+            "For yes/no flags, use Y or N according to the question. "
+            "For text searches, extract the relevant clinical term in its simplest form. "
+            "For dates, use YYYY-MM-DD or the exact recorded datetime. "
+            "The application returns unique participant counts and identifiers. "
+            "If the request cannot be answered by a single filter and a participant "
+            "count or list, or no appropriate filter exists, return "
             '{{"error": "unsupported question"}}.',
         ),
         ("human", "{question}"),
@@ -110,10 +114,15 @@ class ClinicalTrialDataAgent:
     """Use a language model to choose the filter, then query the data locally."""
 
     def __init__(self, events: pd.DataFrame, model: Runnable) -> None:
+        """Initialise the agent using the supplied dataset and language model."""
+
+        # Ensure participant identifiers are available
         if "USUBJID" not in events:
             raise ValueError("The AE dataset needs USUBJID to identify participants.")
 
         self.events = events
+
+        # build dataset specific schema from available columns and observed categories
         schema = {}
         for column, (description, match_mode) in AE_SCHEMA.items():
             if column in events:
@@ -121,31 +130,60 @@ class ClinicalTrialDataAgent:
                 if match_mode == "category":
                     field["values"] = sorted(events[column].dropna().astype("string").unique())
                 schema[column] = field
-        self.query_chain = QUERY_PROMPT.partial(schema=json.dumps(schema)) | model | StrOutputParser()
+
+        # construct a reusable prompt, model and parsing pipeline
+        self.query_chain = (
+            QUERY_PROMPT.partial(schema=json.dumps(schema))
+            | model
+            | StrOutputParser()
+        )
 
     def parse_question(self, question: str) -> AEQuery:
+        """Translate a natural language question into a validated AE query."""
+
         response = self.query_chain.invoke({"question": question})
-        return AEQuery.model_validate_json(response)
+        result = json.loads(response)
+
+        if result == {"error": "unsupported question"}:
+            raise ValueError(
+                "This question cannot be answered using a single adverse event filter."
+            )
+
+        return AEQuery.model_validate(result)
 
     def execute_query(self, query: AEQuery) -> dict[str, int | list[str]]:
+        """Apply the validated filter and return unique participant IDs and count"""
+
         column = query.target_column
         if column not in self.events:
             raise ValueError(f"{column} is unavailable in the loaded AE dataset.")
 
+        # standardise values for case-insensitive matching
         values = self.events[column].astype("string").str.strip().str.casefold()
         value = query.filter_value.casefold()
+
+        # apply matching strategy defined in AE schema
         match_mode = AE_SCHEMA[column][1]
+
         if match_mode == "contains":
             matches = values.str.contains(value, regex=False, na=False)
         elif match_mode == "date":
+            # match both date only and datetime records
             matches = values.eq(value) | values.str.startswith(f"{value}t", na=False)
         else:
             matches = values.eq(value)
 
-        subject_ids = sorted(self.events.loc[matches.fillna(False), "USUBJID"].dropna().unique().tolist())
+        subject_ids = sorted(
+            self.events.loc[matches.fillna(False), "USUBJID"]
+            .dropna()
+            .unique()
+            .tolist()
+        )
+
         return {"count": len(subject_ids), "subject_ids": subject_ids}
 
     def ask(self, question: str) -> dict[str, int | list[str]]:
+        """Parse and execute a natural language question"""
         return self.execute_query(self.parse_question(question))
 
 
@@ -159,19 +197,26 @@ def main() -> None:
     if not args.data.is_file():
         parser.error(f"Input CSV not found at {args.data}. See the Question 4 setup in README.md.")
     if not os.environ.get("OPENAI_API_KEY"):
-        parser.error("Set OPENAI_API_KEY to run live queries, or run test_gen_ai.py for offline examples.")
+        parser.error(
+            "Set OPENAI_API_KEY to run live queries, or run "
+            "question_4_python/tests/test_gen_ai.py for offline examples."
+        )
     if not args.model:
         parser.error("Choose an OpenAI model with --model or the OPENAI_MODEL environment variable.")
 
-    events = pd.read_csv(args.data, dtype="string")
-    model = ChatOpenAI(model=args.model).bind(response_format={"type": "json_object"})
-    agent = ClinicalTrialDataAgent(events, model)
     try:
+        events = pd.read_csv(args.data, dtype="string")
+        model = ChatOpenAI(model=args.model).bind(
+            response_format={"type": "json_object"}
+        )
+        agent = ClinicalTrialDataAgent(events, model)
         result = agent.ask(args.question)
+
     except ValidationError:
-        parser.error("Ask a question that can be answered with one supported AE field and value.")
+        parser.error("The model returned an invalid query.")
     except ValueError as error:
         parser.error(str(error))
+
     print(json.dumps(result, indent=2))
 
 

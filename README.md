@@ -109,7 +109,7 @@ The two-field query format supports a single filter per question. Terms and orga
 Run the three assessment examples and validation checks with mocked model responses.
 
 ```sh
-python question_4_python/test_gen_ai.py
+python question_4_python/tests/test_gen_ai.py
 ```
 
 For a live question, set `OPENAI_API_KEY` and `OPENAI_MODEL` in your terminal. Use an OpenAI model that supports JSON mode. You can also pass the model ID with `--model`.
