@@ -68,7 +68,7 @@ The script uses `gtsummary` 2.7.0 and `gt` 1.4.0 to write [ae_summary_table.html
 
 The [visualisations script](question_3_tlg/02_create_visualizations.R) prepares the severity distribution using `gtsummary` and exports a [stacked bar chart](question_3_tlg/ae_severity_distribution.png) using `ggplot2`. It counts all ADAE records in the safety population by actual treatment arm and severity, consistent with the sample plot. The bar segments show the severity counts and the x-axis labels show the arm totals.
 
-The [top 10 AE incidence plot](question_3_tlg/top_10_ae_incidence.png) ranks reported terms by the number of distinct safety participants with each event. Ties are ordered alphabetically. Incidence uses all 254 safety participants in ADSL as the denominator, including participants with no recorded AEs. The error bars show 95% Clopper–Pearson binomial confidence intervals for each term.
+The [top 10 AE incidence plot](question_3_tlg/top_10_ae_incidence.png) counts each participant once per reported AE term and breaks ranking ties alphabetically. The sample shows 225 subjects, which matches the number of safety participants with an AE record in ADAE. This plot uses the full safety population of 254 from ADSL so the denominator includes the 29 participants without recorded AEs. The error bars show 95% Clopper–Pearson binomial confidence intervals for each term.
 
 ```sh
 Rscript question_3_tlg/02_create_visualizations.R > question_3_tlg/02_create_visualizations.log 2>&1

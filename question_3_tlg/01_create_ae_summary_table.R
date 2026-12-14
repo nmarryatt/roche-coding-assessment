@@ -1,26 +1,21 @@
 # Question 3 | Treatment-Emergent Adverse Event Summary
+# Last Updated: 14/12/2026
+# Author: Natalie Marryatt
 # Run from the repository root with Rscript question_3_tlg/01_create_ae_summary_table.R.
 
+## Set Up Libraries and Data ======
 suppressPackageStartupMessages(library(dplyr))
 
-## Set Up Data ======
 adae <- pharmaverseadam::adae  # adverse event records
-adsl <- pharmaverseadam::adsl  # one row per participant
+adsl <- pharmaverseadam::adsl  # subject level records 
 
 ## Select the Safety Population and TEAEs ======
-# ADSL supplies the denominators, including participants with no TEAEs.
+# safety adsl and TEAEs filtered for downstream calculations
 safety_adsl <- adsl %>%
   filter(SAFFL == "Y")
 
 teae <- adae %>%
   filter(SAFFL == "Y", TRTEMFL == "Y")
-
-if (interactive()) {
-  View(adae)
-  check_teae <- teae %>%
-    select(STUDYID, USUBJID, TRTEMFL, AESOC, AETERM, ACTARM)
-  View(check_teae)
-}
 
 ## Build the Summary Table ======
 overall_label <- "Treatment Emergent AEs"
@@ -29,13 +24,14 @@ overall_label <- "Treatment Emergent AEs"
 ae_summary <- teae %>%
   gtsummary::tbl_hierarchical(
     variables = c(AESOC, AETERM),
-    by = ACTARM,
-    id = USUBJID,
-    denominator = safety_adsl,
+    by = ACTARM, 
+    id = USUBJID, 
+    denominator = safety_adsl, 
     overall_row = TRUE,
     label = "..ard_hierarchical_overall.." ~ overall_label,
     statistic = everything() ~ "{n} ({p}%)",
-    digits = everything() ~ list(n = 0L, p = function(x) sprintf("%.1f", 100 * x))
+    digits = everything() ~ list(n = 0L, 
+                                 p = function(x) sprintf("%.1f", 100 * x))
   ) %>%
   gtsummary::add_overall(last = TRUE, col_label = "**Total**  \nN = {N}") %>%
   # Sort classes and their reported terms by the number of affected participants.

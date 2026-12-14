@@ -1,27 +1,34 @@
 # Question 3 | Adverse Event Visualisations
+# Last Updated: 14/12/2026
+# Author: Natalie Marryatt
 # Run from the repository root with Rscript question_3_tlg/02_create_visualizations.R.
 
+## Download Libraries and Data ======
 suppressPackageStartupMessages(library(dplyr))
-library(ggplot2)
+suppressPackageStartupMessages(library(ggplot2))
+
 adae <- pharmaverseadam::adae
 
 ## Prepare AE Severity Data ======
 severity_levels <- c("MILD", "MODERATE", "SEVERE")
 
-# The sample plot counts all safety-population AE records, including pre-treatment AEs.
+# The sample plot counts all safety-population AE records, including pre-treatment AEs
 severity_events <- adae %>%
   filter(SAFFL == "Y") %>%
   select(STUDYID, USUBJID, AESEQ, ACTARM, AESEV)
 
+# Stop before plotting if an AE key is missing or duplicated,
+# the treatment arm is missing or blank, or the severity is invalid.
 stopifnot(
   "Each AE record must have a unique key" =
     !anyNA(severity_events[c("STUDYID", "USUBJID", "AESEQ")]) &&
     anyDuplicated(severity_events[c("STUDYID", "USUBJID", "AESEQ")]) == 0L,
   "Every AE record must have an actual arm and a recognised severity" =
-    all(!is.na(severity_events$ACTARM) & nzchar(trimws(severity_events$ACTARM))) &&
-    all(severity_events$AESEV %in% severity_levels)
+    all(!is.na(severity_events$ACTARM) & nzchar(trimws(severity_events$ACTARM))) 
+  && all(severity_events$AESEV %in% severity_levels)
 )
 
+# Summarise AE counts and percentages by severity within treatment arms
 severity_summary <- severity_events %>%
   mutate(AESEV = factor(AESEV, levels = severity_levels)) %>%
   gtsummary::tbl_summary(
@@ -33,13 +40,13 @@ severity_summary <- severity_events %>%
     percent = "column"
   )
 
-# Extract unrounded counts and proportions for plotting.
-severity_ard <- gtsummary::gather_ard(severity_summary)$tbl_summary
-severity_distribution <- severity_ard %>%
+# Extract the unrounded count, arm total, and proportion from gtsummary.
+severity_distribution <- gtsummary::gather_ard(severity_summary)$tbl_summary %>%
   as_tibble() %>%
   filter(group1 == "ACTARM", variable == "AESEV", stat_name %in% c("n", "N", "p")) %>%
   select(ACTARM = group1_level, AESEV = variable_level, stat_name, stat) %>%
   tidyr::unnest(c(ACTARM, AESEV, stat)) %>%
+  # Put the three statistics in separate columns for each arm and severity.
   tidyr::pivot_wider(names_from = stat_name, values_from = stat) %>%
   transmute(
     ACTARM,
@@ -50,6 +57,7 @@ severity_distribution <- severity_ard %>%
   ) %>%
   arrange(ACTARM, AESEV)
 
+# review severity distribution
 stopifnot(
   "The severity distribution must account for every included AE record" =
     sum(severity_distribution$event_count) == nrow(severity_events)
@@ -58,10 +66,18 @@ stopifnot(
 print(severity_distribution, n = Inf)
 
 ## Plot AE Severity by Treatment ======
-# Use Roche Blue with lighter and darker shades for the ordered severity levels.
-severity_colours <- c(MILD = "#BDE3FF", MODERATE = "#0B41CD", SEVERE = "#022366")
-label_colours <- c(MILD = "#022366", MODERATE = "#FFFFFF", SEVERE = "#FFFFFF")
-arm_totals <- severity_distribution %>% distinct(ACTARM, arm_event_total)
+# Use Roche Blue with lighter and darker shades for severity levels
+severity_colours <- c(MILD = "#BDE3FF",
+                      MODERATE = "#0B41CD", 
+                      SEVERE = "#022366")
+
+label_colours <- c(MILD = "#022366", 
+                   MODERATE = "#FFFFFF",
+                   SEVERE = "#FFFFFF")
+
+arm_totals <- severity_distribution %>% 
+  distinct(ACTARM, arm_event_total)
+
 arm_labels <- setNames(
   sprintf("%s (n = %d)", arm_totals$ACTARM, arm_totals$arm_event_total),
   arm_totals$ACTARM
@@ -74,7 +90,8 @@ severity_plot <- ggplot(
   geom_col(width = 0.62, colour = "white", linewidth = 0.3) +
   geom_text(
     aes(
-      label = if_else(AESEV != "SEVERE" & event_count > 0L, as.character(event_count), ""),
+      label = if_else(AESEV != "SEVERE" & event_count > 0L, 
+                      as.character(event_count), ""),
       colour = AESEV
     ),
     position = position_stack(vjust = 0.5),
@@ -109,7 +126,10 @@ severity_plot <- ggplot(
       colour = "#022366", face = "bold", size = 20, hjust = 0.5,
       margin = margin(b = 14)
     ),
-    axis.text.x = element_text(colour = "#022366", face = "bold", size = 10, margin = margin(t = 7)),
+    axis.text.x = element_text(colour = "#022366", 
+                               face = "bold", 
+                               size = 10,
+                               margin = margin(t = 7)),
     axis.text.y = element_text(colour = "#45546B"),
     axis.title.x = element_text(margin = margin(t = 8)),
     panel.grid.major.y = element_line(colour = "#E1E7F0", linewidth = 0.35),
@@ -125,7 +145,9 @@ ggsave(severity_plot_path, plot = severity_plot, width = 10, height = 6, dpi = 3
 cat("Created", severity_plot_path, "\n")
 
 ## Derive Incidence for the Top 10 AEs ======
-# Include safety participants with no events in the incidence denominator.
+# Use the full safety population as the denominator to retain
+# participants without recorded AEs, consistent with safety reporting.
+# Count each participant once per AE term.
 safety_subjects <- pharmaverseadam::adsl %>%
   filter(SAFFL == "Y") %>%
   select(STUDYID, USUBJID)
@@ -136,12 +158,12 @@ stopifnot(
     safety_n > 0L && !anyNA(safety_subjects) && anyDuplicated(safety_subjects) == 0L
 )
 
-# Count each participant once per reported term, even if the event recurred.
 participant_aes <- adae %>%
   semi_join(safety_subjects, by = c("STUDYID", "USUBJID")) %>%
   filter(!is.na(AETERM), nzchar(trimws(AETERM))) %>%
   distinct(STUDYID, USUBJID, AETERM)
 
+# select top 10 AE
 top_ae_counts <- participant_aes %>%
   count(AETERM, name = "participants") %>%
   arrange(desc(participants), AETERM) %>%
@@ -154,6 +176,7 @@ incidence_ci <- vapply(
   numeric(2)
 )
 
+# prepare AE incidence and CI
 top_ae_incidence <- top_ae_counts %>%
   mutate(
     incidence = participants / safety_n,
@@ -163,7 +186,10 @@ top_ae_incidence <- top_ae_counts %>%
 
 stopifnot(
   "Incidence estimates must be within their confidence intervals" =
-    all(with(top_ae_incidence, 0 <= lower & lower <= incidence & incidence <= upper & upper <= 1))
+    all(with(top_ae_incidence, 0 <= lower & 
+               lower <= incidence & 
+               incidence <= upper & 
+               upper <= 1))
 )
 
 cat(sprintf("Incidence denominator: %d safety participants\n", safety_n))
@@ -187,19 +213,29 @@ top_ae_plot <- ggplot(
   ) +
   labs(
     title = "Top 10 Most Frequent Adverse Events",
-    subtitle = sprintf("Safety population (n = %d) | 95%% Clopper–Pearson confidence intervals", safety_n),
+    subtitle = sprintf("Safety population (n = %d) | 
+                       95%% Clopper–Pearson confidence intervals", safety_n),
     x = "Percentage of patients (%)", y = NULL
   ) +
   theme_minimal(base_size = 12) +
   theme(
     plot.title.position = "plot",
-    plot.title = element_text(colour = "#022366", face = "bold", size = 20, hjust = 0.5),
-    plot.subtitle = element_text(colour = "#45546B", hjust = 0.5, margin = margin(b = 14)),
-    axis.text.y = element_text(colour = "#022366", size = 9, margin = margin(r = 7)),
+    plot.title = element_text(colour = "#022366", 
+                              face = "bold", 
+                              size = 20, 
+                              hjust = 0.5),
+    plot.subtitle = element_text(colour = "#45546B", 
+                                 hjust = 0.5, 
+                                 margin = margin(b = 14)),
+    axis.text.y = element_text(colour = "#022366",
+                               size = 9,
+                               margin = margin(r = 7)),
     axis.text.x = element_text(colour = "#45546B"),
     axis.title.x = element_text(margin = margin(t = 8)),
-    panel.grid.major.x = element_line(colour = "#E1E7F0", linewidth = 0.35),
-    panel.grid.major.y = element_line(colour = "#EDF1F6", linewidth = 0.35),
+    panel.grid.major.x = element_line(colour = "#E1E7F0", 
+                                      linewidth = 0.35),
+    panel.grid.major.y = element_line(colour = "#EDF1F6", 
+                                      linewidth = 0.35),
     panel.grid.minor = element_blank(),
     plot.margin = margin(20, 24, 18, 20)
   )
