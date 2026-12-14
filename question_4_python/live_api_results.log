@@ -1,5 +1,9 @@
 Model: gpt-4.1-mini
-Mon Dec 14 07:17:33 UTC 2026
+Run time (UTC): 2026-12-14T07:34:51+00:00
+Basic event filters: PASSED
+Calendar dates: PASSED
+Compound questions: PASSED
+Empty results: PASSED
 
 Question: Which participants had an adverse event that required hospitalisation?
 {
@@ -26,6 +30,7 @@ Question: Which participants had an adverse event that required hospitalisation?
     "01-718-1371"
   ]
 }
+AESHOSP = Y (19 participants): PASSED
 
 Question: Which participants had at least one adverse event that fully resolved?
 {
@@ -194,6 +199,7 @@ Question: Which participants had at least one adverse event that fully resolved?
     "01-718-1427"
   ]
 }
+AEOUT = RECOVERED/RESOLVED (161 participants): PASSED
 
 Question: Which participants had an adverse event start on study day 1?
 {
@@ -214,3 +220,12 @@ Question: Which participants had an adverse event start on study day 1?
     "01-717-1201"
   ]
 }
+AESTDY = 1 (13 participants): PASSED
+Example queries: PASSED
+Invalid model output: PASSED
+Literal text: PASSED
+Schema coverage: PASSED
+----------------------------------------------------------------------
+Ran 8 tests in 4.036s
+
+OK

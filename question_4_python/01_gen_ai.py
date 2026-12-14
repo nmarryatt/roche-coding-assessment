@@ -1,5 +1,11 @@
-"""Translate an adverse-event question into a validated pandas filter."""
+# Question 4 | GenAI Clinical Data Assistant
+# Last Updated: 14/12/2026
+# Author: Natalie Marryatt
+# Run from the repository root with the project's Python environment.
+# python question_4_python/01_gen_ai.py --model gpt-4.1-mini "[question]"
 
+
+## Set Up Libraries ======
 import argparse
 import json
 import os
@@ -15,6 +21,7 @@ from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError, field_validator
 
 
+## Define the AE Schema ======
 # Maps each AE variable to its clinical description and filtering strategy.
 # For categorical variables, unique values from the dataset are included
 # in the prompt to guide the LLM's selection.

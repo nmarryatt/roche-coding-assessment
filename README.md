@@ -112,6 +112,14 @@ Run the three example queries and validation checks with mocked model responses.
 python question_4_python/tests/test_gen_ai.py
 ```
 
+To regenerate the live results log, export `OPENAI_API_KEY` and run the command below. The three examples call OpenAI. The other seven tests run offline. The log records the model, the responses, a pass line for each verified filter and participant result, and the overall test status. A failed run leaves its output in the pending log for review.
+
+```sh
+python question_4_python/tests/test_gen_ai.py --live --model gpt-4.1-mini -v \
+  > question_4_python/live_api_results.pending.log 2>&1 &&
+  mv question_4_python/live_api_results.pending.log question_4_python/live_api_results.log
+```
+
 For a live question, set `OPENAI_API_KEY` and `OPENAI_MODEL` in your terminal. Use an OpenAI model that supports JSON mode. You can also pass the model ID with `--model`.
 
 ```sh
