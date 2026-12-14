@@ -21,6 +21,8 @@ test_that("DS contains the requested columns with SDTMIG types", {
 test_that("participant records are preserved and numbered in chronological order", {
   expect_equal(nrow(ds_clean), nrow(ds_raw))
   expect_equal(sort(ds$oak_id), seq_len(nrow(ds_raw)))
+  expect_equal(ds_clean$STUDYID, raw_in_ds_order$STUDY)
+  expect_equal(ds_clean$USUBJID, paste(raw_in_ds_order$STUDY, raw_in_ds_order$PATNUM, sep = "-"))
   expect_equal(length(unique(ds_clean$USUBJID)), 306L)
   expect_equal(anyDuplicated(ds_clean[c("STUDYID", "USUBJID", "DSSEQ")]), 0L)
 
@@ -50,16 +52,24 @@ test_that("reported terms, standard terms and categories follow the form rules",
   expect_true(all(ds_clean$DSCAT[disposition] == "DISPOSITION EVENT"))
 })
 
-test_that("visit numbers preserve both planned and fractional unscheduled visits", {
-  week_4 <- which(raw_in_ds_order$INSTANCE == "Week 4")
-  unscheduled <- which(raw_in_ds_order$INSTANCE == "Unscheduled 8.2")
+test_that("visits use study terminology or the fractional number in the raw label", {
+  numbers <- subset(study_ct, codelist_code == "VISITNUM")
+  visit_labels <- subset(study_ct, codelist_code == "VISIT")
+  raw_labels <- trimws(raw_in_ds_order$INSTANCE)
+  raw_keys <- toupper(raw_labels)
+  number_index <- match(raw_keys, toupper(trimws(numbers$collected_value)))
+  name_index <- match(raw_keys, toupper(trimws(visit_labels$collected_value)))
+  lookup_numbers <- as.numeric(numbers$term_value[number_index])
+  lookup_names <- visit_labels$term_value[name_index]
+  fallback <- is.na(lookup_numbers) | is.na(lookup_names)
+  fallback_values <- grep("^Unscheduled [0-9]+[.][0-9]+$", raw_labels, value = TRUE)
 
-  expect_gt(length(week_4), 0)
-  expect_true(all(ds_clean$VISITNUM[week_4] == 5))
-  expect_true(all(ds_clean$VISIT[week_4] == "WEEK 4"))
-  expect_gt(length(unscheduled), 0)
-  expect_true(all(ds_clean$VISITNUM[unscheduled] == 8.2))
-  expect_true(all(ds_clean$VISIT[unscheduled] == "UNSCHEDULED 8.2"))
+  expect_equal(ds_clean$VISITNUM[!fallback], lookup_numbers[!fallback])
+  expect_equal(ds_clean$VISIT[!fallback], lookup_names[!fallback])
+  expect_equal(raw_labels[fallback], fallback_values)
+  expect_length(fallback_values, 8L)
+  expect_equal(ds_clean$VISITNUM[fallback], as.numeric(sub("Unscheduled ", "", fallback_values)))
+  expect_equal(ds_clean$VISIT[fallback], toupper(fallback_values))
 })
 
 test_that("ISO 8601 dates preserve the source dates and collection time precision", {
@@ -76,14 +86,19 @@ test_that("ISO 8601 dates preserve the source dates and collection time precisio
   expect_equal(sum(event_date != collection_date), 1L)
 })
 
-test_that("study days use the DM reference date and skip day zero", {
-  reference <- as.Date(dm$RFSTDTC[match(ds_clean$USUBJID, dm$USUBJID)])
-  days_from_reference <- as.integer(as.Date(ds_clean$DSSTDTC) - reference)
-  expected_day <- days_from_reference + as.integer(days_from_reference >= 0L)
+test_that("study days use raw randomisation dates and skip day zero", {
   randomised <- which(raw_in_ds_order$IT.DSDECOD == "Randomized")
+  screen_failures <- which(raw_in_ds_order$IT.DSDECOD == "Screen Failure")
+  raw_ids <- paste(raw_in_ds_order$STUDY, raw_in_ds_order$PATNUM, sep = "-")
+  raw_dates <- as.Date(raw_in_ds_order$IT.DSSTDAT, "%m-%d-%Y")
+  reference <- raw_dates[randomised][match(raw_ids, raw_ids[randomised])]
+  days_from_reference <- as.integer(raw_dates - reference)
+  expected_day <- ifelse(days_from_reference < 0L, days_from_reference, days_from_reference + 1L)
 
   expect_equal(ds_clean$DSSTDY, expected_day)
-  expect_equal(sum(is.na(ds_clean$DSSTDY)), 52L)
+  expect_length(screen_failures, 52L)
+  expect_identical(which(is.na(ds_clean$DSSTDY)), screen_failures)
+  expect_equal(sum(ds_clean$DSSTDY < 0L, na.rm = TRUE), 7L)
   expect_false(any(ds_clean$DSSTDY == 0L, na.rm = TRUE))
   expect_length(randomised, 254L)
   expect_true(all(ds_clean$DSSTDY[randomised] == 1L))

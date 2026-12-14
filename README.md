@@ -2,26 +2,29 @@
 
 ## Question 1 exploration
 
-Use R 4.5.1 for the explored environment. `renv.lock` pins the Question 1 dependencies, including `renv` 1.3.1, `sdtm.oak` 0.2.0, `pharmaverseraw` 0.1.1, `pharmaversesdtm` 1.6.0 and `dplyr` 1.2.1. Raw disposition data are distributed with `pharmaverseraw`. Published pilot-study reference data are distributed with `pharmaversesdtm`.
+Use R 4.5.1 for the explored environment. `renv.lock` pins the Question 1 dependencies, including `renv` 1.3.1, `sdtm.oak` 0.2.0, `pharmaverseraw` 0.1.1 and `dplyr` 1.2.1. The Question 1 build uses `pharmaverseraw::ds_raw` as its sole Pharmaverse dataset.
 
-Place your private `study_ct.csv` and `SDTMIG_v3.4.csv` in `references/`. The assessment instructions and annotated eCRF also belong in that Git-ignored directory. Run the following from the repository root.
+Restore the project packages from the repository root.
 
 ```sh
 Rscript -e 'renv::restore()'
+```
+
+The exploratory script shows the raw data structure, missing values, and frequencies for visits and disposition reasons. It also checks exported study days against `RFSTDTC` from `pharmaversesdtm::dm`. Run the DS creation script first so the comparison uses the latest CSV. In RStudio, source the exploration script and open `study_day_review` to inspect the comparison by record.
+
+```sh
 Rscript question_1_sdtm/00_explore_data.R > question_1_sdtm/00_explore_data.log 2>&1
 ```
 
-The exploratory script profiles the inputs and checks the coverage of the proposed reference data. The exploration log is local and contains input summaries.
-
 ## Question 1 DS creation
 
-Run the [DS creation script](question_1_sdtm/01_create_ds_domain.R) from the repository root.
+Place the supplied `study_ct.csv` in the Git-ignored `references/` directory, then run the [DS creation script](question_1_sdtm/01_create_ds_domain.R) from the repository root.
 
 ```sh
 Rscript question_1_sdtm/01_create_ds_domain.R > question_1_sdtm/01_create_ds_domain.log 2>&1
 ```
 
-The script follows the [Pharmaverse AE workflow](https://pharmaverse.github.io/examples/sdtm/ae.html) and writes [ds.csv](question_1_sdtm/ds.csv) with the 12 requested variables. It uses the published Demographics data for `USUBJID` and the study reference date, and Subject Visits data for visits absent from the study terminology lookup. `DSSTDY` is missing when the participant's reference date is unavailable. In RStudio, source the script to inspect the final dataframe, `ds_clean`.
+The script follows the [Pharmaverse AE workflow](https://pharmaverse.github.io/examples/sdtm/ae.html) and writes [ds.csv](question_1_sdtm/ds.csv) with the 12 requested variables. It builds `USUBJID` by joining the raw `STUDY` and `PATNUM` values with a hyphen. For this assessment, it treats the recorded randomisation date as study day 1. `DSSTDY` is missing for the 52 screen failures with no randomisation record. If study terminology has no mapping for an unscheduled visit such as `Unscheduled 8.2`, the script uses the uppercase raw label for `VISIT` and its fractional number for `VISITNUM`. In RStudio, source the script to inspect the final dataframe, `ds_clean`.
 
 ### Question 1 tests
 

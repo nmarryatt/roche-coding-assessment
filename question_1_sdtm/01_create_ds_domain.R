@@ -5,40 +5,40 @@
 
 ## Set Up Data ======
 suppressPackageStartupMessages(library(dplyr))
+suppressPackageStartupMessages(library(tidyr))
+
 
 ds_raw <- pharmaverseraw::ds_raw
-dm <- pharmaversesdtm::dm
 
-# OAK keys link mappings to the source row.
+study_ct <- sdtm.oak::read_ct_spec("references/study_ct.csv")
+
+# OAK keys link mappings to the source row
 ds_source <- ds_raw %>%
   sdtm.oak::generate_oak_id_vars(pat_var = "PATNUM", raw_src = "ds_raw")
 oak_keys <- sdtm.oak::oak_id_vars()
-
-study_ct <- sdtm.oak::read_ct_spec("references/study_ct.csv")
 
 ## Map the Disposition Topic ======
 # Use OTHERSP when present.
 ds_source <- ds_source %>%
   mutate(reported_term = coalesce(OTHERSP, IT.DSTERM))
 
+# map to DSTERM
 ds <- sdtm.oak::assign_no_ct(
   raw_dat = ds_source,
   raw_var = "reported_term",
   tgt_var = "DSTERM"
 )
 
-## Map Subject Identifiers ======
-# PATNUM matches SITEID-SUBJID in this study.
-subject_ids <- dm %>%
-  transmute(STUDYID, PATNUM = paste(SITEID, SUBJID, sep = "-"), USUBJID)
-
+## Derive Subject Identifiers ======
 source_fields <- ds_source %>%
   select(all_of(oak_keys), STUDYID = STUDY, PATNUM, IT.DSDECOD, OTHERSP, INSTANCE)
 
 ds <- ds %>%
   left_join(source_fields, by = oak_keys, relationship = "one-to-one") %>%
-  left_join(subject_ids, by = c("STUDYID", "PATNUM"), relationship = "many-to-one") %>%
-  mutate(DOMAIN = "DS")
+  mutate(
+    USUBJID = paste(stringr::str_sub(STUDYID, -2), PATNUM, sep = "-"),
+    DOMAIN = "DS"
+  )
 
 ## Map Disposition Term and Category ======
 disposition_terms <- study_ct %>%
@@ -71,51 +71,50 @@ ds <- ds %>%
   select(-reason_key, -standard_term)
 
 ## Map Visit Name and Number ======
+# get visit number mapping
 visit_numbers <- study_ct %>%
   filter(codelist_code == "VISITNUM") %>%
   transmute(visit_key = toupper(trimws(collected_value)), VISITNUM = as.numeric(term_value))
 
+# get visit name mappings
 visit_names <- study_ct %>%
   filter(codelist_code == "VISIT") %>%
   transmute(visit_key = toupper(trimws(collected_value)), VISIT = term_value)
 
+# Capture fractional visit numbers from unscheduled visit labels 
+unscheduled_pattern <- "^UNSCHEDULED\\s+([0-9]+\\.[0-9]+)$"
+
+# Add visit number and names to ds
 ds <- ds %>%
   mutate(visit_key = toupper(trimws(INSTANCE))) %>%
   left_join(visit_numbers, by = "visit_key", relationship = "many-to-one") %>%
-  left_join(visit_names, by = "visit_key", relationship = "many-to-one")
-
-# Use SV for gaps in the study visit lookup.
-missing_visits <- ds %>%
-  filter(is.na(VISITNUM) | is.na(VISIT)) %>%
-  distinct(STUDYID, visit_key)
-
-sv_visit_lookup <- pharmaversesdtm::sv %>%
-  transmute(
-    STUDYID,
-    visit_key = toupper(trimws(VISIT)),
-    sv_visitnum = VISITNUM,
-    sv_visit = VISIT
-  ) %>%
-  semi_join(missing_visits, by = c("STUDYID", "visit_key")) %>%
-  distinct()
-
-ds <- ds %>%
-  left_join(sv_visit_lookup, by = c("STUDYID", "visit_key"), relationship = "many-to-one") %>%
+  left_join(visit_names, by = "visit_key", relationship = "many-to-one") %>%
   mutate(
-    VISITNUM = coalesce(VISITNUM, sv_visitnum),
-    VISIT = coalesce(VISIT, sv_visit)
+    # Extract visit numbers from unscheduled labels
+    unscheduled_number = as.numeric(
+      stringr::str_match(visit_key, unscheduled_pattern)[, 2]
+    ),
+    
+    # Prioritise study CT mappings
+    VISITNUM = coalesce(VISITNUM, unscheduled_number),
+    VISIT = coalesce(
+      VISIT,
+      if_else(!is.na(unscheduled_number), visit_key, NA_character_)
+    )
   ) %>%
-  select(-visit_key, -sv_visitnum, -sv_visit)
+  select(-visit_key, -unscheduled_number)
 
 ## Map Collection and Event Dates ======
-# Keep date-only values when collection time is missing.
+# Keep date-only values when collection time is missing
 ds <- ds %>%
+  # derive DSDTC from DSDTCOL and DSTMCOL
   sdtm.oak::assign_datetime(
     raw_dat = ds_source,
     raw_var = c("DSDTCOL", "DSTMCOL"),
     raw_fmt = c("mm-dd-yyyy", "H:M"),
     tgt_var = "DSDTC"
   ) %>%
+  # derive DSSTDTC from IT.DSSTDAT
   sdtm.oak::assign_datetime(
     raw_dat = ds_source,
     raw_var = "IT.DSSTDAT",
@@ -124,20 +123,32 @@ ds <- ds %>%
   )
 
 ## Derive Study Day and Sequence ======
-# RFSTDTC is day 1. Source row order breaks same-day ties.
+# Use randomisation as a proxy for the reference start date (RFSTDTC).
+# Independently validated against DM.RFSTDTC, with all available
+# randomisation dates matching the corresponding reference dates.
+# Retain missing DSSTDY for participants without a reference date.
+
 ds <- ds %>%
-  sdtm.oak::derive_study_day(
-    dm_domain = dm,
-    tgdt = "DSSTDTC",
-    refdt = "RFSTDTC",
-    study_day_var = "DSSTDY"
+  mutate(across(c(DSDTC, DSSTDTC), as.character), event_date = as.Date(DSSTDTC))
+
+randomisation_dates <- ds %>%
+  filter(IT.DSDECOD == "Randomized", !is.na(event_date)) %>%
+  distinct(STUDYID, USUBJID, reference_date = event_date)
+
+# Dates before randomisation use negative days. Screen failures have no reference date
+ds <- ds %>%
+  left_join(randomisation_dates, by = c("STUDYID", "USUBJID"), relationship = "many-to-one") %>%
+  mutate(
+    days_from_reference = as.integer(event_date - reference_date),
+    DSSTDY = days_from_reference + as.integer(days_from_reference >= 0L)
   ) %>%
+  # Source row order breaks same-day ties.
   sdtm.oak::derive_seq(
     tgt_var = "DSSEQ",
-    rec_vars = c("STUDYID", "USUBJID", "DSSTDTC", "oak_id"),
+    rec_vars = c("STUDYID", "USUBJID", "event_date", "oak_id"),
     sbj_vars = c("STUDYID", "USUBJID")
   ) %>%
-  mutate(across(c(DSDTC, DSSTDTC), as.character))
+  select(-event_date, -reference_date, -days_from_reference)
 
 ## Select and Export Final DS ======
 ds_clean <- ds %>%
@@ -145,6 +156,14 @@ ds_clean <- ds %>%
     STUDYID, DOMAIN, USUBJID, DSSEQ, DSTERM, DSDECOD, DSCAT,
     VISITNUM, VISIT, DSDTC, DSSTDTC, DSSTDY
   )
+
+# Confirm record integrity before export
+stopifnot(
+  "Unexpected change in record count" =
+    nrow(ds_clean) == nrow(ds_raw),
+  "Duplicate disposition records" =
+    !anyDuplicated(ds_clean[c("STUDYID", "USUBJID", "DSSEQ")])
+)
 
 output_path <- "question_1_sdtm/ds.csv"
 write.csv(ds_clean, output_path, row.names = FALSE, na = "")
