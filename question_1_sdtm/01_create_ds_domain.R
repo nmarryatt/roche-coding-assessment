@@ -30,12 +30,20 @@ ds <- sdtm.oak::assign_no_ct(
 
 ## Derive Subject Identifiers ======
 source_fields <- ds_source %>%
-  select(all_of(oak_keys), STUDYID = STUDY, PATNUM, IT.DSDECOD, OTHERSP, INSTANCE)
+  select(
+    all_of(oak_keys),
+    STUDYID = STUDY,
+    PATNUM,
+    IT.DSDECOD,
+    OTHERSP,
+    INSTANCE
+  )
 
 ds <- ds %>%
   left_join(source_fields, by = oak_keys, relationship = "one-to-one") %>%
   mutate(
-    USUBJID = paste(stringr::str_sub(STUDYID, -2), PATNUM, sep = "-"),
+    # Extract the two-digit study suffix, e.g. CDISCPILOT01 -> 01
+    USUBJID = paste(sub("^CDISCPILOT", "", STUDYID), PATNUM, sep = "-"),
     DOMAIN = "DS"
   )
 
