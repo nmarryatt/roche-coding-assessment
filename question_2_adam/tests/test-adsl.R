@@ -11,24 +11,18 @@ subject_date <- function(usubjid, dtc, subjects, fun) {
 eligible_ex <- ex[which(ex$EXDOSE > 0 | (ex$EXDOSE == 0 & ex$EXTRT == "PLACEBO")), ]
 subjects <- adsl_clean$USUBJID
 
-test_that("ADSL has one row per DM participant and the expected column types", {
-  expected_columns <- c(
-    "STUDYID", "USUBJID", "SUBJID", "SITEID", "AGE", "AGEU", "AGEGR9", "AGEGR9N",
-    "SEX", "RACE", "ETHNIC", "ARMCD", "ARM", "ACTARMCD", "ACTARM", "ITTFL",
-    "TRTSDTM", "TRTSTMF", "TRTEDTM", "TRTETMF", "LSTAVLDT"
-  )
-  character_columns <- setdiff(expected_columns, c("AGE", "AGEGR9N", "TRTSDTM", "TRTEDTM", "LSTAVLDT"))
+test_that("ADSL retains all DM columns and adds exactly the six requested variables", {
+  dm_columns <- names(dm)
+  expected_columns <- c(dm_columns, "AGEGR9", "AGEGR9N", "TRTSDTM", "TRTSTMF", "ITTFL", "LSTAVLDT")
 
-  # Compare the schema and DM participant IDs before checking R column types.
+  expect_length(dm_columns, 28L)
   expect_named(adsl_clean, expected_columns)
+  expect_equal(as.list(adsl_clean[dm_columns]), as.list(admiral::convert_blanks_to_na(dm)))
   expect_equal(nrow(adsl_clean), 306L)
   expect_equal(anyDuplicated(adsl_clean[c("STUDYID", "USUBJID")]), 0L)
-  expect_identical(adsl_clean$USUBJID, dm$USUBJID)
-  expect_true(all(vapply(adsl_clean[character_columns], is.character, logical(1))))
-  expect_true(is.numeric(adsl_clean$AGE))
+  expect_true(all(vapply(adsl_clean[c("AGEGR9", "TRTSTMF", "ITTFL")], is.character, logical(1))))
   expect_type(adsl_clean$AGEGR9N, "integer")
   expect_s3_class(adsl_clean$TRTSDTM, "POSIXct")
-  expect_s3_class(adsl_clean$TRTEDTM, "POSIXct")
   expect_s3_class(adsl_clean$LSTAVLDT, "Date")
 })
 
@@ -82,30 +76,19 @@ test_that("exposure preparation filters doses and handles partial times", {
   )
   # The start flag is blank when only seconds were imputed.
   expect_equal(result$TRTSTMF, c("H", "M", NA_character_, NA_character_, NA_character_))
-  expect_equal(
-    format(result$TRTEDTM, "%Y-%m-%dT%H:%M:%S", tz = "UTC"),
-    c("2024-01-03T23:59:59", "2024-01-03T09:59:59", "2024-01-03T09:30:59",
-      "2024-01-03T09:30:15", NA_character_)
-  )
-  expect_equal(result$TRTETMF, c("H", "M", "S", NA_character_, NA_character_))
+  expect_equal(result$EXENDTC, examples$EXENDTC[1:5])
 })
 
-test_that("treatment dates use the first qualifying start and last qualifying end", {
-  # Compare against the minimum EX start date and maximum EX end date per participant.
+test_that("treatment start uses the first qualifying exposure", {
+  # Compare against the minimum EX start date per participant.
   expected_start <- subject_date(eligible_ex$USUBJID, eligible_ex$EXSTDTC, subjects, min)
-  expected_end <- subject_date(eligible_ex$USUBJID, eligible_ex$EXENDTC, subjects, max)
   has_start <- !is.na(expected_start)
-  has_end <- !is.na(expected_end)
 
   expect_equal(as.Date(adsl_clean$TRTSDTM, tz = "UTC"), expected_start)
-  expect_equal(as.Date(adsl_clean$TRTEDTM, tz = "UTC"), expected_end)
   expect_equal(sum(has_start), 254L)
-  expect_equal(sum(has_end), 252L)
   # All populated dates in the supplied EX lack clock times.
   expect_equal(adsl_clean$TRTSTMF, ifelse(has_start, "H", NA_character_))
-  expect_equal(adsl_clean$TRTETMF, ifelse(has_end, "H", NA_character_))
   expect_true(all(format(adsl_clean$TRTSDTM[has_start], "%T", tz = "UTC") == "00:00:00"))
-  expect_true(all(format(adsl_clean$TRTEDTM[has_end], "%T", tz = "UTC") == "23:59:59"))
 })
 
 test_that("last known alive is the latest complete date from the four sources", {
@@ -129,7 +112,6 @@ test_that("the CSV preserves ADSL values and full timestamps", {
   # Compare exported text, including the seconds at midnight.
   expected_csv <- lapply(adsl_clean, as.character)
   expected_csv$TRTSDTM <- format(adsl_clean$TRTSDTM, "%Y-%m-%dT%H:%M:%S", tz = "UTC")
-  expected_csv$TRTEDTM <- format(adsl_clean$TRTEDTM, "%Y-%m-%dT%H:%M:%S", tz = "UTC")
 
   expect_equal(nrow(adsl_export), nrow(adsl_clean))
   expect_identical(as.list(adsl_export), expected_csv)
