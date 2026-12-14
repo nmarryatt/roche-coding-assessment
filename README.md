@@ -21,32 +21,32 @@ The `main` branch contains the submission. The tree highlights the files used to
 
 ```text
 .
-├── question_1_sdtm/
-│   ├── 00_explore_data.R
-│   ├── 01_create_ds_domain.R
+├── question_1_sdtm/                  # SDTM disposition
+│   ├── 00_explore_data.R              # Source exploration and study-day cross-check
+│   ├── 01_create_ds_domain.R         # Build the DS dataset
 │   ├── 01_create_ds_domain.log
 │   ├── ds.csv
 │   └── tests/
-├── question_2_adam/
-│   ├── create_adsl.R
+├── question_2_adam/                  # ADaM subject-level dataset
+│   ├── create_adsl.R                 # Build the ADSL dataset
 │   ├── create_adsl.log
 │   ├── adsl.csv
 │   └── tests/
-├── question_3_tlg/
-│   ├── 01_create_ae_summary_table.R
+├── question_3_tlg/                   # Adverse event reporting
+│   ├── 01_create_ae_summary_table.R  # Build the TEAE summary table
 │   ├── 01_create_ae_summary_table.log
-│   ├── 02_create_visualizations.R
+│   ├── 02_create_visualizations.R    # Build the severity and incidence plots
 │   ├── 02_create_visualizations.log
 │   ├── ae_summary_table.html
 │   ├── ae_severity_distribution.png
 │   ├── top_10_ae_incidence.png
 │   └── tests/
-├── question_4_python/
-│   ├── 01_gen_ai.py
+├── question_4_python/                # GenAI clinical data assistant
+│   ├── 01_gen_ai.py                  # Run a natural-language query
 │   ├── live_api_results.log
-│   ├── requirements.txt
+│   ├── requirements.txt              # Pinned Python dependencies
 │   └── tests/
-└── renv.lock
+└── renv.lock                         # Pinned R dependencies
 ```
 
 ## Setup and reproducibility
