@@ -185,3 +185,10 @@ cat(sprintf("Records with missing DSSTDY: %d\n", sum(is.na(ds_clean$DSSTDY))))
 if (interactive()) {
   View(ds_clean)
 }
+
+## Run Submission Checks ======
+# Run tests when invoked with Rscript.
+if (sys.nframe() == 0L) {
+  source("question_1_sdtm/tests/run_tests.R")
+  run_ds_tests(environment())
+}

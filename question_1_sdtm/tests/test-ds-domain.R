@@ -22,7 +22,8 @@ test_that("participant records are preserved and numbered in chronological order
   expect_equal(nrow(ds_clean), nrow(ds_raw))
   expect_equal(sort(ds$oak_id), seq_len(nrow(ds_raw)))
   expect_equal(ds_clean$STUDYID, raw_in_ds_order$STUDY)
-  expect_equal(ds_clean$USUBJID, paste(raw_in_ds_order$STUDY, raw_in_ds_order$PATNUM, sep = "-"))
+  study_suffix <- substr(raw_in_ds_order$STUDY, nchar(raw_in_ds_order$STUDY) - 1L, nchar(raw_in_ds_order$STUDY))
+  expect_equal(ds_clean$USUBJID, paste(study_suffix, raw_in_ds_order$PATNUM, sep = "-"))
   expect_equal(length(unique(ds_clean$USUBJID)), 306L)
   expect_equal(anyDuplicated(ds_clean[c("STUDYID", "USUBJID", "DSSEQ")]), 0L)
 

@@ -24,22 +24,16 @@ Place the supplied `study_ct.csv` in the Git-ignored `references/` directory, th
 Rscript question_1_sdtm/01_create_ds_domain.R > question_1_sdtm/01_create_ds_domain.log 2>&1
 ```
 
-The script follows the [Pharmaverse AE workflow](https://pharmaverse.github.io/examples/sdtm/ae.html) and writes [ds.csv](question_1_sdtm/ds.csv) with the 12 requested variables. It builds `USUBJID` by joining the raw `STUDY` and `PATNUM` values with a hyphen. For this assessment, it treats the recorded randomisation date as study day 1. `DSSTDY` is missing for the 52 screen failures with no randomisation record. If study terminology has no mapping for an unscheduled visit such as `Unscheduled 8.2`, the script uses the uppercase raw label for `VISIT` and its fractional number for `VISITNUM`. In RStudio, source the script to inspect the final dataframe, `ds_clean`.
+The script follows the [Pharmaverse AE workflow](https://pharmaverse.github.io/examples/sdtm/ae.html) and writes [ds.csv](question_1_sdtm/ds.csv) with the 12 requested variables. It builds `USUBJID` by joining the two-digit study suffix and `PATNUM` with a hyphen. For this assessment, it treats the recorded randomisation date as study day 1. `DSSTDY` is missing for the 52 screen failures with no randomisation record. If study terminology has no mapping for an unscheduled visit such as `Unscheduled 8.2`, the script uses the uppercase raw label for `VISIT` and its fractional number for `VISITNUM`. In RStudio, source the script to inspect the final dataframe, `ds_clean`.
 
 ### Question 1 tests
 
-Run this command from the repository root after restoring the R packages and placing `references/study_ct.csv`.
+Running the DS creation script with `Rscript` automatically runs the [Question 1 tests](question_1_sdtm/tests/test-ds-domain.R). The build command above captures the results in [01_create_ds_domain.log](question_1_sdtm/01_create_ds_domain.log).
+
+You can also run the standalone test runner from the repository root.
 
 ```sh
 Rscript question_1_sdtm/tests/run_tests.R
-```
-
-The runner rebuilds `ds.csv` and uses `testthat` 3.3.2 to check the R dataframe and CSV. The [tests](question_1_sdtm/tests/test-ds-domain.R) cover column types, row preservation, event and visit mappings, date precision, and study days. The report lists each test group and the number of checks that passed.
-
-Use this command to capture both the build and test results in the assessment log.
-
-```sh
-Rscript question_1_sdtm/tests/run_tests.R > question_1_sdtm/01_create_ds_domain.log 2>&1
 ```
 
 ## Question 2 ADSL creation
@@ -50,7 +44,7 @@ Run the [ADSL creation script](question_2_adam/create_adsl.R) from the repositor
 Rscript question_2_adam/create_adsl.R > question_2_adam/create_adsl.log 2>&1
 ```
 
-The script writes [adsl.csv](question_2_adam/adsl.csv) and automatically runs the [Question 2 tests](question_2_adam/tests/test-adsl.R) when invoked with `Rscript`. The command captures the build and named test results in [create_adsl.log](question_2_adam/create_adsl.log). The final dataframe, `adsl_clean`, combines the DM identifiers, demographics, and treatment arms with the assessment derivations. It retains treatment end and its time imputation flag to support the last-known-alive calculation.
+The script writes [adsl.csv](question_2_adam/adsl.csv) and automatically runs the [Question 2 tests](question_2_adam/tests/test-adsl.R) when invoked with `Rscript`. The command captures the build and named test results in [create_adsl.log](question_2_adam/create_adsl.log). The final dataframe, `adsl_clean`, retains all 28 DM columns in source order and appends the six requested variables. Complete dates from qualifying `EXENDTC` records feed directly into `LSTAVLDT`.
 
 The specified `ITTFL` rule uses whether `ARM` is populated, which includes `Screen Failure` in the supplied data. `LSTAVLDT` uses the latest complete VS, AE, DS, or treatment end date.
 
