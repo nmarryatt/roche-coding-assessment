@@ -85,3 +85,35 @@ To run the tests on their own, use the standalone runner.
 ```sh
 Rscript question_3_tlg/tests/run_tests.R
 ```
+
+## Question 4 clinical data assistant
+
+Open the repository root in VS Code and select `.venv/bin/python` as the Python interpreter. Use Python 3.13.5, as recorded in [.python-version](.python-version). From the repository root, create the virtual environment and install the exact versions in [requirements.txt](question_4_python/requirements.txt).
+
+```sh
+python3.13 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r question_4_python/requirements.txt
+```
+
+After restoring the R environment with `renv::restore()`, generate the local input CSV from `pharmaversesdtm::ae`. The project names this file `adae.csv`.
+
+```sh
+Rscript -e 'write.csv(pharmaversesdtm::ae, "question_4_python/adae.csv", row.names = FALSE, na = "")'
+```
+
+[01_gen_ai.py](question_4_python/01_gen_ai.py) describes all 35 AE columns to the model, including event terms, severity, seriousness, causality, outcomes, hospitalisation, and event dates. LangChain prompts the model to return one `target_column` and `filter_value` in JSON. The model receives the question, definitions of the available columns, and recorded choices for categorical fields. Pandas applies the validated filter locally and returns the count and list of unique participant IDs.
+
+The two-field query format supports a single filter per question. Terms and organ classes allow partial text matches. Categories, flags, identifiers, codes, and study days use exact matching. A calendar date matches both date-only values and timestamps on that date. Questions that require combining conditions, date ranges, or counting event records fall outside this format.
+
+Run the three assessment examples and validation checks with mocked model responses.
+
+```sh
+python question_4_python/test_gen_ai.py
+```
+
+For a live question, set `OPENAI_API_KEY` and `OPENAI_MODEL` in your terminal. Use an OpenAI model that supports JSON mode. You can also pass the model ID with `--model`.
+
+```sh
+python question_4_python/01_gen_ai.py "Which participants reported headache?"
+```

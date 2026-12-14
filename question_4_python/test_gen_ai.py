@@ -1,0 +1,93 @@
+"""Run three assessment examples with deterministic model responses."""
+
+import csv
+import json
+import unittest
+from importlib import import_module
+from pathlib import Path
+
+import pandas as pd
+from langchain_core.runnables import RunnableLambda
+from pydantic import ValidationError
+
+
+gen_ai = import_module("01_gen_ai")
+ClinicalTrialDataAgent = gen_ai.ClinicalTrialDataAgent
+DATA_PATH = Path(__file__).with_name("adae.csv")
+
+
+class ClinicalTrialDataAgentTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.events = pd.read_csv(DATA_PATH, dtype="string")
+        with DATA_PATH.open(newline="", encoding="utf-8") as source:
+            cls.raw_events = list(csv.DictReader(source))
+
+    def test_three_example_queries(self) -> None:
+        examples = [
+            ("Which participants had moderate adverse events?", "AESEV", "MODERATE", 136),
+            ("Which participants reported headache?", "AETERM", "HEADACHE", 16),
+            ("Which participants had cardiac adverse events?", "AESOC", "CARDIAC", 44),
+        ]
+        for question, column, value, expected_count in examples:
+            with self.subTest(question=question):
+                response = json.dumps({"target_column": column, "filter_value": value})
+                agent = ClinicalTrialDataAgent(self.events, RunnableLambda(lambda _: response))
+                result = agent.ask(question)
+                expected_ids = sorted(
+                    {row["USUBJID"] for row in self.raw_events if value.casefold() in row[column].casefold()}
+                )
+                self.assertEqual(result, {"count": expected_count, "subject_ids": expected_ids})
+                print(f"\n{question}\n{json.dumps(result)}", flush=True)
+
+    def test_invalid_model_output_is_rejected(self) -> None:
+        for response in (
+            '{"target_column": "UNKNOWN_COLUMN", "filter_value": "01"}',
+            '{"target_column": "AESEV", "filter_value": "  "}',
+            '{"error": "unsupported question"}',
+            "not JSON",
+        ):
+            with self.subTest(response=response):
+                agent = ClinicalTrialDataAgent(self.events, RunnableLambda(lambda _: response))
+                with self.assertRaises(ValidationError):
+                    agent.ask("Ask about adverse events")
+
+    def test_filter_text_is_literal(self) -> None:
+        response = '{"target_column": "AETERM", "filter_value": ".*"}'
+        agent = ClinicalTrialDataAgent(self.events, RunnableLambda(lambda _: response))
+        self.assertEqual(agent.ask("Find the reported term .*"), {"count": 0, "subject_ids": []})
+
+    def test_schema_covers_the_ae_dataset(self) -> None:
+        self.assertEqual(set(gen_ai.AE_SCHEMA), set(self.events.columns))
+
+    def test_additional_ae_fields_use_exact_matches(self) -> None:
+        cases = [
+            ("Which participants had an event that required hospitalisation?", "AESHOSP", "Y"),
+            ("Whose adverse events resolved?", "AEOUT", "RECOVERED/RESOLVED"),
+            ("Which participants had an event start on study day 1?", "AESTDY", "1"),
+        ]
+        for question, column, value in cases:
+            with self.subTest(column=column):
+                response = json.dumps({"target_column": column, "filter_value": value})
+                agent = ClinicalTrialDataAgent(self.events, RunnableLambda(lambda _: response))
+                expected_ids = sorted({row["USUBJID"] for row in self.raw_events if row[column] == value})
+                self.assertTrue(expected_ids)
+                self.assertEqual(agent.ask(question), {"count": len(expected_ids), "subject_ids": expected_ids})
+
+    def test_calendar_date_matches_dated_and_timed_records(self) -> None:
+        events = pd.DataFrame(
+            {
+                "USUBJID": ["01", "02", "03", "04"],
+                "AESTDTC": ["2024-01-02", "2024-01-02T09:30", "2024-01-03", None],
+            }
+        )
+        response = '{"target_column": "AESTDTC", "filter_value": "2024-01-02"}'
+        agent = ClinicalTrialDataAgent(events, RunnableLambda(lambda _: response))
+        self.assertEqual(
+            agent.ask("Which participants had an AE begin on January 2, 2024?"),
+            {"count": 2, "subject_ids": ["01", "02"]},
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
