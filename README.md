@@ -104,9 +104,9 @@ Rscript -e 'write.csv(pharmaversesdtm::ae, "question_4_python/adae.csv", row.nam
 
 [01_gen_ai.py](question_4_python/01_gen_ai.py) describes all 35 AE columns to the model, including event terms, severity, seriousness, causality, outcomes, hospitalisation, and event dates. LangChain prompts the model to return one `target_column` and `filter_value` in JSON. The model receives the question, definitions of the available columns, and recorded choices for categorical fields. Pandas applies the validated filter locally and returns the count and list of unique participant IDs.
 
-The two-field query format supports a single filter per question. Terms and organ classes allow partial text matches. Categories, flags, identifiers, codes, and study days use exact matching. A calendar date matches both date-only values and timestamps on that date. Questions that require combining conditions, date ranges, or counting event records fall outside this format.
+The two-field query format supports a single filter per question. Terms and organ classes allow partial text matches. Categories, flags, identifiers, codes, and study days use exact matching. A calendar date matches both date-only values and timestamps on that date. Questions that require combining conditions, date ranges, or counting event records fall outside this format. When a question explicitly combines a recorded severity with a named organ class, such as severe cardiac adverse events, the script rejects it before calling the model.
 
-Run the three assessment examples and validation checks with mocked model responses.
+Run the three example queries and validation checks with mocked model responses. The examples cover events requiring hospitalisation, events that fully resolved, and events that started on study day 1.
 
 ```sh
 python question_4_python/tests/test_gen_ai.py

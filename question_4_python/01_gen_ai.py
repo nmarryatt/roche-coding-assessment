@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 from typing import Annotated
 
@@ -101,8 +102,12 @@ QUERY_PROMPT = ChatPromptTemplate.from_messages(
             "For text searches, extract the relevant clinical term in its simplest form. "
             "For dates, use YYYY-MM-DD or the exact recorded datetime. "
             "The application returns unique participant counts and identifiers. "
-            "If the request cannot be answered by a single filter and a participant "
-            "count or list, or no appropriate filter exists, return "
+            "Identify every condition stated in the question before choosing a filter. "
+            "The filter must preserve all of those conditions. "
+            "For example, moderate gastrointestinal adverse events requires both "
+            "AESEV and AESOC, even though there is no conjunction in the question. "
+            "If the request needs multiple conditions, a different result type, "
+            "or a filter outside the schema, return "
             '{{"error": "unsupported question"}}.',
         ),
         ("human", "{question}"),
@@ -141,6 +146,13 @@ class ClinicalTrialDataAgent:
     def parse_question(self, question: str) -> AEQuery:
         """Translate a natural language question into a validated AE query."""
 
+        # Reject explicit severity and organ class combinations even if the model
+        # would return a valid-looking filter that dropped one of the conditions.
+        if self._mentions_severity_and_organ_class(question):
+            raise ValueError(
+                "This question cannot be answered using a single adverse event filter."
+            )
+
         response = self.query_chain.invoke({"question": question})
         result = json.loads(response)
 
@@ -150,6 +162,23 @@ class ClinicalTrialDataAgent:
             )
 
         return AEQuery.model_validate(result)
+
+    def _mentions_severity_and_organ_class(self, question: str) -> bool:
+        """Recognise explicit combinations using the loaded AE terminology."""
+        if not {"AESEV", "AESOC"}.issubset(self.events.columns):
+            return False
+
+        question = question.casefold()
+        severities = self.events["AESEV"].dropna().str.strip().str.casefold().unique()
+        organ_classes = self.events["AESOC"].dropna().str.strip().str.casefold().unique()
+        # Accept class names with or without the trailing word "disorders".
+        organ_terms = (name.removesuffix(" disorders") for name in organ_classes)
+
+        return any(
+            term and re.search(rf"\b{re.escape(term)}\b", question) for term in severities
+        ) and any(
+            term and re.search(rf"\b{re.escape(term)}\b", question) for term in organ_terms
+        )
 
     def execute_query(self, query: AEQuery) -> dict[str, int | list[str]]:
         """Apply the validated filter and return unique participant IDs and count"""
