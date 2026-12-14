@@ -139,30 +139,30 @@ python question_4_python/tests/test_gen_ai.py --live --model gpt-4.1-mini -v \
 
 ### Question 1 · SDTM Disposition
 
-- The DS build uses `pharmaverseraw::ds_raw` and the supplied study terminology. `USUBJID` combines the study suffix and the raw participant number, for example `01-701-1015`.
-- The study terminology supplies standard disposition terms and visit mappings. For unmapped unscheduled visits, the script uses the uppercase source label and takes the fractional visit number from the label. Collection dates retain date-only precision when the time is missing.
-- `DSSEQ` numbers events within each participant by event date. Source row order breaks ties.
-- The recorded randomisation date is study day 1. The build leaves `DSSTDY` missing for the 52 screen failures who have no randomisation record. The exploration script independently checked the rule against `DM.RFSTDTC` and found agreement on all 254 randomisation dates.
+- Build DS from `pharmaverseraw::ds_raw` and the supplied study terminology. Form `USUBJID` from the study suffix and raw participant number, e.g. `01-701-1015`.
+- Map disposition terms and visits using study terminology. For unmapped unscheduled visits, use the uppercase source label and its fractional number. Keep date-only collection values when time is missing.
+- Assign `DSSEQ` by event date within participant, using source row order for ties.
+- Use randomisation as study day 1. All 254 dates matched `DM.RFSTDTC` in the independent check. Leave `DSSTDY` missing for the 52 screen failures without randomisation.
 
 ### Question 2 · ADaM ADSL
 
-- DM supplies one row per participant. The output retains all 28 DM columns and adds the six requested variables.
-- Treatment start uses the earliest qualifying exposure with a complete date. Positive doses qualify, as do zero-dose placebo records. Missing time components are set to zero. Seconds-only imputation leaves `TRTSTMF` blank.
-- `ITTFL` follows the assessment's populated-`ARM` rule. In the supplied DM, this assigns `Y` to participants whose arm is labelled `Screen Failure`.
-- `LSTAVLDT` is the latest complete date across qualifying vital signs, AE onset, disposition, and exposure end records. The exposure end date feeds this calculation directly.
+- Keep one row per participant, with all 28 DM columns and the six requested derivations.
+- Use the earliest exposure with a complete start date and a positive dose or zero-dose placebo. Fill missing time components with zero. Leave `TRTSTMF` blank for seconds-only imputation.
+- Set `ITTFL = "Y"` when `ARM` is populated, including `Screen Failure` in the supplied DM.
+- Derive `LSTAVLDT` from the latest complete qualifying date across vital signs, AE onset, disposition, and exposure end. Use `EXENDTC` directly.
 
 ### Question 3 · Adverse event reporting
 
-- The safety population comes from `SAFFL == "Y"` in packaged ADSL. The table uses `TRTEMFL == "Y"` events from safety participants and counts each participant once per row. Reported terms are nested under their primary system organ class.
-- Both plots include all reported AE records in the safety population. The severity chart counts event records by actual treatment arm. The incidence plot counts each participant once per reported term.
-- The incidence denominator is the full safety population of **254**. The sample shows **225** subjects, which matches those with AE records. Using ADSL retains the 29 safety participants without recorded AEs.
-- The top 10 ranking breaks ties alphabetically. The intervals are two-sided 95% Clopper–Pearson exact binomial intervals.
+- Define the safety population using `SAFFL == "Y"` in ADSL. The TEAE table uses `TRTEMFL == "Y"`, counts each participant once per row, and nests terms under primary system organ class.
+- Both plots use all reported safety AEs. Severity counts records by actual treatment arm. Incidence counts each participant once per term.
+- Use **254** as the incidence denominator. The sample's **225** matches participants with AE records. ADSL also includes the 29 without recorded AEs.
+- Break top-10 ties alphabetically and use two-sided 95% Clopper–Pearson exact binomial intervals.
 
 ### Question 4 · GenAI clinical data assistant
 
-- LangChain supplies the AE schema and observed category values to the model. The model proposes one column and one value. Pydantic validates the response, and pandas applies the filter locally and returns unique participant IDs and their count.
-- Terms and organ classes support literal partial matching. Categories, flags, identifiers, codes, and study days use exact matching. A calendar date can match a timestamp recorded on that day.
-- The assistant supports one filter per question. Offline tests use mocked responses. Live testing checks the model's interpretation against the expected filter, count, and participant IDs.
+- LangChain sends the AE schema and observed category values. The model proposes one filter per question. Pydantic validates it, and pandas returns the unique participant IDs and count from local data.
+- Use literal partial matching for terms and organ classes and exact matching for categories, flags, IDs, codes, and study days. Calendar dates also match timestamps on that day.
+- Mock model responses for offline tests. Live tests verify the expected filter, count, and participant IDs.
 
 ## Validation
 
