@@ -7,7 +7,6 @@
 suppressPackageStartupMessages(library(dplyr))
 suppressPackageStartupMessages(library(tidyr))
 
-
 ds_raw <- pharmaverseraw::ds_raw
 
 study_ct <- sdtm.oak::read_ct_spec("references/study_ct.csv")
