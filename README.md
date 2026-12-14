@@ -1,94 +1,71 @@
-# Roche coding assessment
+# Clinical Data Programming Assessment
 
-## Question 1 exploration
+- **Candidate** Natalie Marryatt
+- **Position** Analytical Data Scientist Programmer
+- **Languages** R and Python
 
-Use R 4.5.1 for the explored environment. `renv.lock` pins the Question 1 dependencies, including `renv` 1.3.1, `sdtm.oak` 0.2.0, `pharmaverseraw` 0.1.1 and `dplyr` 1.2.1. The Question 1 build uses `pharmaverseraw::ds_raw` as its sole Pharmaverse dataset.
+## Overview
 
-Restore the project packages from the repository root.
+This repository contains my solutions to the four technical assessment questions. Questions 1–3 cover SDTM and ADaM dataset creation and clinical safety reporting. Question 4 is a generative AI assistant that translates natural-language questions into filters for adverse event data.
+
+## Repository structure
+
+The `main` branch contains the submission. The tree highlights the files used to run and review each question.
+
+| Directory | Purpose |
+|---|---|
+| [question_1_sdtm/](question_1_sdtm/) | Create the SDTM Disposition (DS) domain with `sdtm.oak`. |
+| [question_2_adam/](question_2_adam/) | Create the ADaM Subject-Level Analysis Dataset (ADSL) with `admiral`. |
+| [question_3_tlg/](question_3_tlg/) | Produce an adverse event summary table and two visualisations with `gtsummary`, `gt`, and `ggplot2`. |
+| [question_4_python/](question_4_python/) | Query adverse event data using LangChain, Pydantic, and pandas. |
+
+```text
+.
+├── question_1_sdtm/
+│   ├── 00_explore_data.R
+│   ├── 01_create_ds_domain.R
+│   ├── 01_create_ds_domain.log
+│   ├── ds.csv
+│   └── tests/
+├── question_2_adam/
+│   ├── create_adsl.R
+│   ├── create_adsl.log
+│   ├── adsl.csv
+│   └── tests/
+├── question_3_tlg/
+│   ├── 01_create_ae_summary_table.R
+│   ├── 01_create_ae_summary_table.log
+│   ├── 02_create_visualizations.R
+│   ├── 02_create_visualizations.log
+│   ├── ae_summary_table.html
+│   ├── ae_severity_distribution.png
+│   ├── top_10_ae_incidence.png
+│   └── tests/
+├── question_4_python/
+│   ├── 01_gen_ai.py
+│   ├── live_api_results.log
+│   ├── requirements.txt
+│   └── tests/
+└── renv.lock
+```
+
+## Setup and reproducibility
+
+Run all commands from the repository root.
+
+### R environment
+
+Questions 1–3 were developed with **R 4.5.1**. The project uses `renv` to activate a local package library and restore the versions in [renv.lock](renv.lock).
 
 ```sh
 Rscript -e 'renv::restore()'
 ```
 
-The exploratory script shows the raw data structure, missing values, and frequencies for visits and disposition reasons. It also checks exported study days against `RFSTDTC` from `pharmaversesdtm::dm`. Run the DS creation script first so the comparison uses the latest CSV. In RStudio, source the exploration script and open `study_day_review` to inspect the comparison by record.
+For Q1, create a local `references/` directory and place the assessment's supplied `study_ct.csv` in it. Use the study terminology file that includes the `C66727`, `VISIT`, and `VISITNUM` mappings. The `references/` directory is Git-ignored.
 
-```sh
-Rscript question_1_sdtm/00_explore_data.R > question_1_sdtm/00_explore_data.log 2>&1
-```
+### Python environment
 
-## Question 1 DS creation
-
-Place the supplied `study_ct.csv` in the Git-ignored `references/` directory, then run the [DS creation script](question_1_sdtm/01_create_ds_domain.R) from the repository root.
-
-```sh
-Rscript question_1_sdtm/01_create_ds_domain.R > question_1_sdtm/01_create_ds_domain.log 2>&1
-```
-
-The script follows the [Pharmaverse AE workflow](https://pharmaverse.github.io/examples/sdtm/ae.html) and writes [ds.csv](question_1_sdtm/ds.csv) with the 12 requested variables. It builds `USUBJID` by joining the two-digit study suffix and `PATNUM` with a hyphen. For this assessment, it treats the recorded randomisation date as study day 1. `DSSTDY` is missing for the 52 screen failures with no randomisation record. If study terminology has no mapping for an unscheduled visit such as `Unscheduled 8.2`, the script uses the uppercase raw label for `VISIT` and its fractional number for `VISITNUM`. In RStudio, source the script to inspect the final dataframe, `ds_clean`.
-
-### Question 1 tests
-
-Running the DS creation script with `Rscript` automatically runs the [Question 1 tests](question_1_sdtm/tests/test-ds-domain.R). The build command above captures the results in [01_create_ds_domain.log](question_1_sdtm/01_create_ds_domain.log).
-
-You can also run the standalone test runner from the repository root.
-
-```sh
-Rscript question_1_sdtm/tests/run_tests.R
-```
-
-## Question 2 ADSL creation
-
-Run the [ADSL creation script](question_2_adam/create_adsl.R) from the repository root. It uses `admiral` 1.6.1 and the five packaged SDTM domains specified in the assessment.
-
-```sh
-Rscript question_2_adam/create_adsl.R > question_2_adam/create_adsl.log 2>&1
-```
-
-The script writes [adsl.csv](question_2_adam/adsl.csv) and automatically runs the [Question 2 tests](question_2_adam/tests/test-adsl.R) when invoked with `Rscript`. The command captures the build and named test results in [create_adsl.log](question_2_adam/create_adsl.log). The final dataframe, `adsl_clean`, retains all 28 DM columns in source order and appends the six requested variables. Complete dates from qualifying `EXENDTC` records feed directly into `LSTAVLDT`.
-
-The specified `ITTFL` rule uses whether `ARM` is populated, which includes `Screen Failure` in the supplied data. `LSTAVLDT` uses the latest complete VS, AE, DS, or treatment end date.
-
-### Question 2 tests
-
-You can also run the standalone test runner from the repository root.
-
-```sh
-Rscript question_2_adam/tests/run_tests.R
-```
-
-## Question 3 adverse event reporting
-
-Run the [AE summary script](question_3_tlg/01_create_ae_summary_table.R) from the repository root.
-
-```sh
-Rscript question_3_tlg/01_create_ae_summary_table.R > question_3_tlg/01_create_ae_summary_table.log 2>&1
-```
-
-The script uses `gtsummary` 2.7.0 and `gt` 1.4.0 to write [ae_summary_table.html](question_3_tlg/ae_summary_table.html). The table reports the number and percentage of participants with a treatment-emergent adverse event by actual treatment arm, with reported terms indented under their primary system organ class. Classes and terms within each class are ordered by the number of affected participants. Denominators include everyone flagged for the safety population in the packaged ADSL.
-
-The [visualisations script](question_3_tlg/02_create_visualizations.R) prepares the severity distribution using `gtsummary` and exports a [stacked bar chart](question_3_tlg/ae_severity_distribution.png) using `ggplot2`. It counts all ADAE records in the safety population by actual treatment arm and severity, consistent with the sample plot. The bar segments show the severity counts and the x-axis labels show the arm totals.
-
-The [top 10 AE incidence plot](question_3_tlg/top_10_ae_incidence.png) counts each participant once per reported AE term and breaks ranking ties alphabetically. The sample shows 225 subjects, which matches the number of safety participants with an AE record in ADAE. This plot uses the full safety population of 254 from ADSL so the denominator includes the 29 participants without recorded AEs. The error bars show 95% Clopper–Pearson binomial confidence intervals for each term.
-
-```sh
-Rscript question_3_tlg/02_create_visualizations.R > question_3_tlg/02_create_visualizations.log 2>&1
-```
-
-### Question 3 tests
-
-Both Question 3 scripts automatically run the full test suite when launched with `Rscript` from the repository root. The [test runner](question_3_tlg/tests/run_tests.R) rebuilds all three outputs in a temporary directory. It compares every TEAE table cell with participant counts from ADAE and ADSL, checks the severity counts and labels against ADAE, and verifies the top 10 rankings, incidence estimates and exact confidence intervals.
-
-The logs list each passing test group and its check count, followed by the total.
-
-To run the tests on their own, use the standalone runner.
-
-```sh
-Rscript question_3_tlg/tests/run_tests.R
-```
-
-## Question 4 clinical data assistant
-
-Open the repository root in VS Code and select `.venv/bin/python` as the Python interpreter. Use Python 3.13.5, as recorded in [.python-version](.python-version). From the repository root, create the virtual environment and install the exact versions in [requirements.txt](question_4_python/requirements.txt).
+Question 4 was developed with **Python 3.13.5**, recorded in [.python-version](.python-version). Install the pinned packages from [requirements.txt](question_4_python/requirements.txt).
 
 ```sh
 python3.13 -m venv .venv
@@ -96,23 +73,61 @@ source .venv/bin/activate
 python -m pip install -r question_4_python/requirements.txt
 ```
 
-After restoring the R environment with `renv::restore()`, generate the local input CSV from `pharmaversesdtm::ae`. The project names this file `adae.csv`.
+After restoring the R packages, generate Q4's local input file from `pharmaversesdtm::ae`.
 
 ```sh
 Rscript -e 'write.csv(pharmaversesdtm::ae, "question_4_python/adae.csv", row.names = FALSE, na = "")'
 ```
 
-[01_gen_ai.py](question_4_python/01_gen_ai.py) describes all 35 AE columns to the model, including event terms, severity, seriousness, causality, outcomes, hospitalisation, and event dates. LangChain prompts the model to return one `target_column` and `filter_value` in JSON. The model receives the question, definitions of the available columns, and recorded choices for categorical fields. Pandas applies the validated filter locally and returns the count and list of unique participant IDs.
+## Running the scripts
 
-The two-field query format supports a single filter per question. Terms and organ classes allow partial text matches. Categories, flags, identifiers, codes, and study days use exact matching. A calendar date matches both date-only values and timestamps on that date. Questions that require combining conditions, date ranges, or counting event records fall outside this format. When a question explicitly combines a recorded severity with a named organ class, such as severe cardiac adverse events, the script rejects it before calling the model.
-
-Run the three example queries and validation checks with mocked model responses. The examples cover events requiring hospitalisation, events that fully resolved, and events that started on study day 1.
+### Question 1 · SDTM Disposition
 
 ```sh
-python question_4_python/tests/test_gen_ai.py
+Rscript question_1_sdtm/01_create_ds_domain.R > question_1_sdtm/01_create_ds_domain.log 2>&1
 ```
 
-To regenerate the live results log, export `OPENAI_API_KEY` and run the command below. The three examples call OpenAI. The other seven tests run offline. The log records the model, the responses, a pass line for each verified filter and participant result, and the overall test status. A failed run leaves its output in the pending log for review.
+The script writes [ds.csv](question_1_sdtm/ds.csv). To inspect the raw data and repeat the independent study-day cross-check, run `Rscript question_1_sdtm/00_explore_data.R` after creating DS.
+
+### Question 2 · ADaM ADSL
+
+```sh
+Rscript question_2_adam/create_adsl.R > question_2_adam/create_adsl.log 2>&1
+```
+
+The script writes [adsl.csv](question_2_adam/adsl.csv).
+
+### Question 3 · Adverse event reporting
+
+```sh
+Rscript question_3_tlg/01_create_ae_summary_table.R > question_3_tlg/01_create_ae_summary_table.log 2>&1
+Rscript question_3_tlg/02_create_visualizations.R > question_3_tlg/02_create_visualizations.log 2>&1
+```
+
+The outputs are the [TEAE summary table](question_3_tlg/ae_summary_table.html), [severity distribution plot](question_3_tlg/ae_severity_distribution.png), and [top 10 AE incidence plot](question_3_tlg/top_10_ae_incidence.png).
+
+### Question 4 · GenAI clinical data assistant
+
+**Offline examples.** Run the three example questions and the test suite with mocked model responses. An API key is only required for live mode.
+
+```sh
+python question_4_python/tests/test_gen_ai.py -v
+```
+
+**Live queries (optional).** Set `OPENAI_API_KEY` in your terminal and select a model that supports JSON mode. The saved live run used `gpt-4.1-mini`. Set `OPENAI_MODEL` or pass `--model` on the command line.
+
+In zsh, paste your key at the hidden prompt. Run the query in the same terminal.
+
+```zsh
+read -rs 'OPENAI_API_KEY?Paste your API key and press Enter: ' && export OPENAI_API_KEY
+```
+
+```sh
+python question_4_python/01_gen_ai.py --model gpt-4.1-mini \
+  "Which participants had an adverse event that required hospitalisation?"
+```
+
+To rerun and save the three live examples together with their checks, run the command below. A failed run leaves the output in the pending log for review.
 
 ```sh
 python question_4_python/tests/test_gen_ai.py --live --model gpt-4.1-mini -v \
@@ -120,8 +135,42 @@ python question_4_python/tests/test_gen_ai.py --live --model gpt-4.1-mini -v \
   mv question_4_python/live_api_results.pending.log question_4_python/live_api_results.log
 ```
 
-For a live question, set `OPENAI_API_KEY` and `OPENAI_MODEL` in your terminal. Use an OpenAI model that supports JSON mode. You can also pass the model ID with `--model`.
+## Key assumptions and methodological decisions
 
-```sh
-python question_4_python/01_gen_ai.py "Which participants reported headache?"
-```
+### Question 1 · SDTM Disposition
+
+- The DS build uses `pharmaverseraw::ds_raw` and the supplied study terminology. `USUBJID` combines the study suffix and the raw participant number, for example `01-701-1015`.
+- The study terminology supplies standard disposition terms and visit mappings. For unmapped unscheduled visits, the script uses the uppercase source label and takes the fractional visit number from the label. Collection dates retain date-only precision when the time is missing.
+- `DSSEQ` numbers events within each participant by event date. Source row order breaks ties.
+- The recorded randomisation date is study day 1. The build leaves `DSSTDY` missing for the 52 screen failures who have no randomisation record. The exploration script independently checked the rule against `DM.RFSTDTC` and found agreement on all 254 randomisation dates.
+
+### Question 2 · ADaM ADSL
+
+- DM supplies one row per participant. The output retains all 28 DM columns and adds the six requested variables.
+- Treatment start uses the earliest qualifying exposure with a complete date. Positive doses qualify, as do zero-dose placebo records. Missing time components are set to zero. Seconds-only imputation leaves `TRTSTMF` blank.
+- `ITTFL` follows the assessment's populated-`ARM` rule. In the supplied DM, this assigns `Y` to participants whose arm is labelled `Screen Failure`.
+- `LSTAVLDT` is the latest complete date across qualifying vital signs, AE onset, disposition, and exposure end records. The exposure end date feeds this calculation directly.
+
+### Question 3 · Adverse event reporting
+
+- The safety population comes from `SAFFL == "Y"` in packaged ADSL. The table uses `TRTEMFL == "Y"` events from safety participants and counts each participant once per row. Reported terms are nested under their primary system organ class.
+- Both plots include all reported AE records in the safety population. The severity chart counts event records by actual treatment arm. The incidence plot counts each participant once per reported term.
+- The incidence denominator is the full safety population of **254**. The sample shows **225** subjects, which matches those with AE records. Using ADSL retains the 29 safety participants without recorded AEs.
+- The top 10 ranking breaks ties alphabetically. The intervals are two-sided 95% Clopper–Pearson exact binomial intervals.
+
+### Question 4 · GenAI clinical data assistant
+
+- LangChain supplies the AE schema and observed category values to the model. The model proposes one column and one value. Pydantic validates the response, and pandas applies the filter locally and returns unique participant IDs and their count.
+- Terms and organ classes support literal partial matching. Categories, flags, identifiers, codes, and study days use exact matching. A calendar date can match a timestamp recorded on that day.
+- The assistant supports one filter per question. Offline tests use mocked responses. Live testing checks the model's interpretation against the expected filter, count, and participant IDs.
+
+## Validation
+
+I restored all **95 pinned R package versions** into a temporary project library and reran the four build scripts for Questions 1–3. Their **104 checks** passed. The two Q3 scripts run the same suite.
+
+| Question | Checks performed | Execution evidence |
+|---|---|---|
+| Q1 | **41 checks.** Verified 850 records, 12 variables, unique event keys, terminology, dates, and study days. | [DS build log](question_1_sdtm/01_create_ds_domain.log) |
+| Q2 | **28 checks.** Verified 306 rows, 34 columns, one row per participant, and the age, exposure, population flag, and last-known-alive derivations. | [ADSL build log](question_2_adam/create_adsl.log) |
+| Q3 | **35 checks.** Verified table counts and denominators, severity plot values, and the top 10 rankings, incidence estimates, and confidence intervals. | [Table log](question_3_tlg/01_create_ae_summary_table.log) · [Visualisations log](question_3_tlg/02_create_visualizations.log) |
+| Q4 | **8 tests.** Checked response validation and participant filtering. The live examples returned 19 participants for hospitalisation, 161 for resolved events, and 13 for onset on study day 1. | [Live run log](question_4_python/live_api_results.log) |
